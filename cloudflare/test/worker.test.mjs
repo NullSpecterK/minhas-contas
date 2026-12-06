@@ -26,6 +26,16 @@ test("health endpoint reports the configured model", async () => {
   assert.equal(data.model, "@cf/google/gemma-4-26b-a4b-it");
 });
 
+test("answers CORS preflight without a response body", async () => {
+  const response = await worker.fetch(
+    makeRequest("/api/luna", { method: "OPTIONS" }),
+    {},
+  );
+  assert.equal(response.status, 204);
+  assert.equal(await response.text(), "");
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), ORIGIN);
+});
+
 test("rejects a request without the server-to-server token", async () => {
   const response = await worker.fetch(
     makeRequest("/api/luna", {

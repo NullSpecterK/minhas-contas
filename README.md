@@ -25,12 +25,12 @@ Este repositório é privado e serve como cópia de segurança inicial do projet
 
 ## Integração da Luna com Gemma 4
 
-A branch `feat/cloudflare-gemma4-luna` contém a primeira implementação para ligar o chat atual à Cloudflare Workers AI, mantendo a rota `/api/luna` usada pelo frontend.
+A branch `feat/cloudflare-gemma4-luna` contém o patch para manter o chat atual e migrar o modelo para Cloudflare Workers AI.
 
-- Worker Cloudflare: `cloudflare/worker.js`
-- Configuração do modelo: `cloudflare/wrangler.toml`
-- Proxy Vercel: `src/api/luna.js`
-- Testes do Worker: `cloudflare/test/worker.test.mjs`
-- Instruções de ativação: `cloudflare/README.md`
+- Worker: `cloudflare/worker.js`
+- Proxy da Vercel: `src/api/luna.js`
+- Configuração Cloudflare: `cloudflare/wrangler.toml`
+- Testes: `cloudflare/test/worker.test.mjs`
+- Guia de ativação: `cloudflare/README.md`
 
-Esta branch ainda não foi publicada em produção. A configuração das variáveis secretas na Cloudflare e na Vercel é necessária antes da ativação. O Supabase permanece intocado. A primeira versão mantém o chat em modo de orientação e devolve `action: null`, pois o formato do antigo sistema de ações com confirmação ainda não foi recuperado.
+O código original da Luna foi recuperado e as oito ações com confirmação foram preservadas. O Supabase e a produção não foram modificados. Esta branch ainda precisa da configuração dos segredos na Cloudflare e na Vercel antes de qualquer deploy.

@@ -1,13 +1,27 @@
 # Luna com Cloudflare Workers AI (Gemma 4)
 
-Esta implementação mantém o contrato que o frontend já utiliza:
+Esta implementação preserva o contrato do assistente que já existe no HTML:
 
 - O navegador continua enviando POST /api/luna para a Vercel.
-- A função src/api/luna.js encaminha o pedido ao Worker da Cloudflare.
-- O Worker usa o binding env.AI e o modelo @cf/google/gemma-4-26b-a4b-it.
-- A resposta continua no formato { "reply": "...", "action": null }.
+- A função src/api/luna.js valida origem e limite de mensagens e encaminha o pedido ao Worker.
+- O Worker usa env.AI com o modelo @cf/google/gemma-4-26b-a4b-it.
+- A resposta continua no formato { "reply": "...", "action": null } ou { "reply": "...", "action": { ... } }.
+- O Worker valida novamente cada ação antes de devolvê-la para a tela de confirmação já existente.
 
-O pedido preserva os campos message, context e history. O resumo financeiro é lido como dado fornecido pelo site; o Worker não recalcula os totais e não acessa banco ou PicPay.
+## Ações preservadas
+
+O servidor aceita somente estas propostas:
+
+- add_income: name, amount, day opcional, received boolean
+- add_bill: name, amount, day opcional
+- add_purchase: name, amount, day opcional, paymentMethod avista ou picpay
+- mark_bill_paid: billName, paymentMethod avista ou picpay
+- mark_income_received: incomeName
+- register_picpay_payment: amount
+- set_picpay_invoice: amount
+- set_current_balance: amount
+
+Valores, dias, nomes e meios de pagamento são validados no servidor. Ações desconhecidas ou inválidas retornam action null. A aplicação existente continua responsável por mostrar a proposta e solicitar confirmação; a IA não grava nada diretamente.
 
 ## 1. Publicar o Worker na Cloudflare
 
@@ -19,7 +33,7 @@ No terminal:
     npm install
     npx wrangler login
 
-Gere um segredo aleatório e guarde-o temporariamente. Ele será usado apenas na comunicação entre Vercel e Cloudflare:
+Gere um segredo aleatório e guarde-o temporariamente. Ele será usado apenas na comunicação entre a Vercel e a Cloudflare:
 
     openssl rand -hex 32
 
@@ -50,33 +64,35 @@ No projeto minhas-contas, abra Settings → Environment Variables e crie estas d
 | Nome | Valor |
 |---|---|
 | LUNA_WORKER_URL | https://minhas-contas-luna.<seu-subdominio>.workers.dev/api/luna |
-| LUNA_PROXY_TOKEN | O mesmo segredo usado no comando da Cloudflare |
+| LUNA_PROXY_TOKEN | O mesmo segredo cadastrado no Worker da Cloudflare |
 
-Cadastre-as nos ambientes que serão usados (Preview para testar primeiro; Production somente quando estiver pronto). Depois publique um novo deploy da branch que contém src/api/luna.js.
+Cadastre-as em Preview primeiro. Depois de testar, configure Production. Não use o valor literal <seu-subdominio>: substitua pelo subdomínio mostrado pela Cloudflare.
 
-Não use o valor literal <seu-subdominio>: substitua pelo subdomínio que a Cloudflare mostrar após publicar o Worker.
+O deploy da Vercel precisa incluir src/api/luna.js desta branch. O site publicado não muda até que você faça o deploy intencionalmente.
 
 ## 3. Teste
 
 Abra o endereço do Worker com /health. Deve retornar ok: true e o nome do modelo.
 
-Depois teste a Luna pelo próprio site. Faça perguntas simples e confira se ela diferencia:
-- dinheiro disponível hoje;
-- saldo previsto no fim do mês;
-- resultado do mês inteiro;
-- contas pagas e contas ainda abertas.
+Depois, teste a Luna no Preview:
+- Pergunte quanto há disponível hoje.
+- Pergunte o saldo previsto no fim do mês.
+- Peça para sugerir uma nova conta.
+- Confira se aparece uma proposta com a opção de confirmar, sem alteração antes da confirmação.
 
-## Segurança e limitações desta primeira versão
+## Segurança e limites
 
 - O segredo de integração fica no servidor, nunca no navegador.
-- O Worker valida origem, método, token e tamanho do pedido.
-- Não são gravadas conversas no Worker.
-- Não há integração com Supabase, bancos ou PicPay; não altere essas configurações para ativar a IA.
-- Ações de alteração de contas estão desativadas nesta primeira versão (action: null). A interface antiga tinha um fluxo de confirmação, mas a implementação e o formato completo das ações antigas não foram recuperados. A Luna pode orientar, mas a pessoa precisa fazer alterações pela própria interface.
-- A Vercel continua sendo o endereço usado pelo navegador; o Worker é chamado pelo backend da Vercel.
-- O uso do Workers AI pode ter cobrança conforme a tabela vigente da Cloudflare.
+- A Vercel valida o domínio de origem e limita cada IP a 12 mensagens por minuto.
+- O Worker exige o segredo compartilhado, limita também o tamanho da mensagem e do contexto e valida todas as ações.
+- O limite em memória é uma proteção básica por instância de execução, não um rate limiter global distribuído.
+- Não são gravadas conversas pelo Worker.
+- Não existe integração com banco, PicPay ou pagamentos reais. O Supabase permanece intocado.
+- A IA só sugere ações. O frontend existente precisa pedir confirmação antes de aplicar qualquer mudança.
+- A resposta JSON é solicitada pelo prompt e validada pelo servidor. O JSON Mode da Cloudflare não está ativado, pois a lista oficial atual de modelos compatíveis não inclui Gemma 4.
 
-Consulte a documentação oficial:
-- Modelo: https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/
+Documentação oficial:
+- Modelo Gemma 4: https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/
 - Binding Workers AI: https://developers.cloudflare.com/workers-ai/configuration/bindings/
+- JSON Mode e lista de modelos: https://developers.cloudflare.com/workers-ai/features/json-mode/
 - Wrangler: https://developers.cloudflare.com/workers/wrangler/

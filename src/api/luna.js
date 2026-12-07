@@ -9,6 +9,14 @@ const RATE_WINDOW_MS = 60_000;
 const RATE_BUCKETS = globalThis.__lunaProxyRateBuckets ||
   (globalThis.__lunaProxyRateBuckets = new Map());
 
+function isAllowedOrigin(origin) {
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+
+  // VERCEL_URL is the unique host assigned to this deployment.
+  const deploymentHost = process.env.VERCEL_URL;
+  return Boolean(deploymentHost && origin === "https://" + deploymentHost);
+}
+
 function sendJson(res, status, payload) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store, max-age=0");
@@ -68,7 +76,7 @@ module.exports = async function handler(req, res) {
   const origin = req.headers.origin || "";
 
   if (req.method === "OPTIONS") {
-    if (!ALLOWED_ORIGINS.has(origin)) {
+    if (!isAllowedOrigin(origin)) {
       return sendJson(res, 403, { error: "Origem não permitida." });
     }
 
@@ -85,7 +93,7 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 405, { error: "Método não permitido." });
   }
 
-  if (!ALLOWED_ORIGINS.has(origin)) {
+  if (!isAllowedOrigin(origin)) {
     return sendJson(res, 403, { error: "Origem não permitida." });
   }
 
@@ -115,17 +123,22 @@ module.exports = async function handler(req, res) {
 
   let payload;
   try {
-    payload =
+    if (typeof req.body === "string") {
+      payload = JSON.parse(req.body);
+    } else if (
       req.body &&
       typeof req.body === "object" &&
       !Buffer.isBuffer(req.body)
-        ? req.body
-        : await readBody(req);
+    ) {
+      payload = req.body;
+    } else {
+      payload = await readBody(req);
+    }
   } catch (error) {
     if (error?.message === "payload_too_large") {
       return sendJson(res, 413, { error: "A mensagem ficou muito grande. Tente resumir." });
     }
-    if (error?.message === "invalid_json") {
+    if (error?.message === "invalid_json" || error instanceof SyntaxError) {
       return sendJson(res, 400, { error: "O pedido enviado não está em um formato válido." });
     }
     return sendJson(res, 400, { error: "Não consegui ler a mensagem enviada." });

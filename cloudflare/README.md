@@ -66,7 +66,7 @@ No projeto minhas-contas, abra Settings → Environment Variables e crie estas d
 | LUNA_WORKER_URL | https://minhas-contas-luna.<seu-subdominio>.workers.dev/api/luna |
 | LUNA_PROXY_TOKEN | O mesmo segredo cadastrado no Worker da Cloudflare |
 
-Cadastre-as em Preview primeiro. Depois de testar, configure Production. Não use o valor literal <seu-subdominio>: substitua pelo subdomínio mostrado pela Cloudflare.
+Cadastre-as em Preview primeiro. O proxy também permite automaticamente o domínio único da própria publicação Preview por meio da variável de sistema VERCEL_URL. Depois de testar, configure Production. Não use o valor literal <seu-subdominio>: substitua pelo subdomínio mostrado pela Cloudflare.
 
 O deploy da Vercel precisa incluir src/api/luna.js desta branch. O site publicado não muda até que você faça o deploy intencionalmente.
 

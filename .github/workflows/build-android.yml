@@ -8,6 +8,13 @@ on:
       - "android/**"
       - "website/**"
       - ".github/workflows/build-android.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - "website/**"
+      - ".github/workflows/build-android.yml"
   workflow_dispatch:
 
 permissions:

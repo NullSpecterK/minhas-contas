@@ -671,6 +671,15 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.45rem;min-width:0}
  .choice-row{grid-template-columns:minmax(0,1fr)}
  .dlg-h,.dlg-b,.dlg-f{min-width:0;overflow-wrap:anywhere}
  input,select,textarea{min-width:0;max-width:100%;font-size:max(16px,1em)}
+ /* Desfaz truncamento herdado de listas, vencimentos, status e valores. */
+ .tx .t-name,.bill .b-info b,.cat-legend .nm,.tx .t-val,.cat-legend .vl,.budget-row .b-val,.badge,.plan .row .v,.ttable th,details.alt summary{
+  min-width:0;max-width:100%;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;word-break:normal
+ }
+ .tx{grid-template-columns:auto minmax(0,1fr) minmax(0,auto);align-items:start}
+ .tx .t-val{max-width:35vw}
+ .badge{flex-wrap:wrap}
+ .kpi{overflow:visible}
+
 }
 @media (max-width:360px){
  .content{padding-left:.75rem;padding-right:.75rem}

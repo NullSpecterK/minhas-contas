@@ -241,6 +241,12 @@ class MainActivity : Activity() {
                           .form-row>*{width:100%}
                           .period .lbl{min-width:0;white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.2}
                           .period .lbl small{white-space:normal;line-height:1.2}
+                          .tx .t-name,.bill .b-info b,.cat-legend .nm,.tx .t-val,.cat-legend .vl,.budget-row .b-val,.badge,.plan .row .v,.ttable th,details.alt summary{min-width:0;max-width:100%;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;word-break:normal}
+                          .tx{grid-template-columns:auto minmax(0,1fr) minmax(0,auto);align-items:start}
+                          .tx .t-val{max-width:35vw}
+                          .badge{flex-wrap:wrap}
+                          .kpi{overflow:visible}
+
                           @media(max-width:480px){
                             .topbar{flex-wrap:wrap;row-gap:.45rem;align-items:center}
                             .period{flex:1 1 12rem;min-width:0;max-width:none}

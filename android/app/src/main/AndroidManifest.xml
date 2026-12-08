@@ -33,6 +33,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/daily_motivation_widget_info" />
-        </receiver>eceiver>
+        </receiver>
     </application>
 </manifest>

@@ -49,12 +49,17 @@ import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
+    private val previewHost = BuildConfig.MINHAS_CONTAS_START_URL
+        .takeIf { it.isNotBlank() }
+        ?.let { Uri.parse(it).host }
     private val allowedHosts = setOf(
         "minhas-contas-zeta.vercel.app",
         "minhas-contas-trilha-ciberseguranca.vercel.app",
         "minhas-contas.vercel.app"
-    )
-    private val startUrl = "https://minhas-contas-zeta.vercel.app/"
+    ) + listOfNotNull(previewHost)
+    private val startUrl = BuildConfig.MINHAS_CONTAS_START_URL
+        .takeIf { it.isNotBlank() }
+        ?: "https://minhas-contas-zeta.vercel.app/"
     private var pendingFileContent: String? = null
     private var pendingFileMime: String = "application/json"
     private var filePathCallback: ValueCallback<Array<Uri>>? = null

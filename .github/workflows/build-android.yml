@@ -1,14 +1,123 @@
 name: Build signed Android release
 
 on:
+  push:
+    branches:
+      - fix/dpi-picpay-widget
+    paths:
+      - "android/**"
+      - "website/**"
+      - ".github/workflows/build-android.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  release:
+  emulator-smoke:
+    name: Android emulator — ${{ matrix.density }} DPI
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        density: [320, 420]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Validate widget assets and Android XML
+        run: |
+          python3 - <<'PY'
+          import json
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          phrases = json.loads(Path("android/app/src/main/assets/daily-motivations.json").read_text(encoding="utf-8"))
+          assert len(phrases) == 100, f"expected 100 phrases, found {len(phrases)}"
+          normalized = [p.strip().casefold() for p in phrases]
+          assert len(set(normalized)) == 100, "phrases must be distinct"
+          assert all(len({(day + offset) % len(phrases) for offset in range(7)}) == 7 for day in range(100))
+          for path in [
+              "android/app/src/main/AndroidManifest.xml",
+              "android/app/src/debug/AndroidManifest.xml",
+              "android/app/src/main/res/layout/widget_daily_motivation.xml",
+              "android/app/src/main/res/xml/daily_motivation_widget_info.xml",
+              "android/app/src/main/res/values/strings.xml",
+          ]:
+              ET.parse(path)
+          print("100 unique phrases and Android XML: OK")
+          PY
+
+      - name: Start local website for the emulator
+        run: |
+          python3 -m http.server 8000 --bind 0.0.0.0 --directory website >/tmp/minhas-contas-web.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/ >/dev/null; then
+              echo "Local test website is ready."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/minhas-contas-web.log
+          exit 1
+
+      - name: Build debug app pointed at the branch website
+        working-directory: android
+        run: gradle --no-daemon -PminhasContasStartUrl="http://10.0.2.2:8000/#contas-cartoes" assembleDebug
+
+      - name: Run emulator and capture portrait screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          cores: 2
+          ram-size: 2048M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb shell wm size 1080x2400
+            adb shell wm density ${{ matrix.density }}
+            adb shell settings put system font_scale 1.0
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am force-stop br.com.nullspecterk.minhascontas
+            adb shell am start -n br.com.nullspecterk.minhascontas/.MainActivity
+            sleep 40
+            adb shell dumpsys activity activities | grep -q 'br.com.nullspecterk.minhascontas'
+            mkdir -p emulator-screenshots
+            adb shell screencap -p /sdcard/minhas-contas.png
+            adb pull /sdcard/minhas-contas.png "emulator-screenshots/minhas-contas-${{ matrix.density }}dpi.png"
+            file "emulator-screenshots/minhas-contas-${{ matrix.density }}dpi.png"
+
+      - name: Upload emulator screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: MinhaContas-preview-${{ matrix.density }}dpi
+          path: emulator-screenshots/minhas-contas-${{ matrix.density }}dpi.png
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Build signed Release v0.1.5
+    runs-on: ubuntu-latest
+    needs: emulator-smoke
     env:
       MC_RELEASE_KEYSTORE: ${{ runner.temp }}/minhas-contas-release.jks
       MC_RELEASE_STORE_PASSWORD: ${{ secrets.MC_RELEASE_STORE_PASSWORD }}
@@ -29,37 +138,53 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
-      - name: Restore signing key
-        env:
-          KEYSTORE_B64: ${{ secrets.MC_RELEASE_KEYSTORE_BASE64 }}
-        run: |
-          test -n "$KEYSTORE_B64" || { echo "Missing MC_RELEASE_KEYSTORE_BASE64"; exit 1; }
-          test -n "$MC_RELEASE_STORE_PASSWORD" || { echo "Missing MC_RELEASE_STORE_PASSWORD"; exit 1; }
-          test -n "$MC_RELEASE_KEY_ALIAS" || { echo "Missing MC_RELEASE_KEY_ALIAS"; exit 1; }
-          test -n "$MC_RELEASE_KEY_PASSWORD" || { echo "Missing MC_RELEASE_KEY_PASSWORD"; exit 1; }
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$MC_RELEASE_KEYSTORE"
-          test -s "$MC_RELEASE_KEYSTORE"
-          chmod 600 "$MC_RELEASE_KEYSTORE"
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
+      - name: Check signing secrets
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.MC_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$MC_RELEASE_STORE_PASSWORD" ] && [ -n "$MC_RELEASE_KEY_ALIAS" ] && [ -n "$MC_RELEASE_KEY_PASSWORD" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### APK Release não gerado"
+              echo "Os quatro secrets de assinatura não estão configurados. Os testes de emulador passaram, mas não será criada uma chave nova para evitar incompatibilidade com versões já instaladas."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Restore signing key
+        if: steps.signing.outputs.available == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.MC_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$MC_RELEASE_KEYSTORE"
+          test -s "$MC_RELEASE_KEYSTORE"
+          chmod 600 "$MC_RELEASE_KEYSTORE"
+
       - name: Build release APK
+        if: steps.signing.outputs.available == 'true'
         working-directory: android
         run: gradle --no-daemon assembleRelease
 
-      - name: Verify APK signature
+      - name: Verify APK signature and version
+        if: steps.signing.outputs.available == 'true'
         run: |
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -E "versionCode='6'|versionName='0.1.5'"
 
       - name: Upload signed APK
+        if: steps.signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: MinhaContas-Android-v0.1.4-release
+          name: MinhaContas-Android-v0.1.5-release
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

@@ -81,17 +81,20 @@ jobs:
         timeout-minutes: 12
         run: |
           set -euo pipefail
-          echo "Checking KVM acceleration:"
-          "$ANDROID_HOME/emulator/emulator" -accel-check
+          echo "Granting the runner account access to KVM."
+          getent group kvm
+          sudo usermod -aG kvm "$USER"
+          echo "Checking KVM acceleration with the kvm group:"
+          sg kvm -c '"$ANDROID_HOME/emulator/emulator" -accel-check'
           echo "Creating API 35 Google APIs AVD."
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --force --name minhas-contas-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
-          nohup "$ANDROID_HOME/emulator/emulator" \
+          sg kvm -c 'nohup "$ANDROID_HOME/emulator/emulator" \
             -avd minhas-contas-api35 \
             -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
             -no-snapshot -no-metrics -camera-back none -memory 4096 -cores 4 \
-            > /tmp/minhas-contas-emulator.log 2>&1 &
-          echo $! > /tmp/minhas-contas-emulator.pid
+            > /tmp/minhas-contas-emulator.log 2>&1 < /dev/null & echo $!' \
+            > /tmp/minhas-contas-emulator.pid
           adb start-server
           booted=false
           for attempt in $(seq 1 180); do
@@ -143,15 +146,17 @@ jobs:
             adb shell screencap -p /sdcard/minhas-contas.png
             adb pull /sdcard/minhas-contas.png "emulator-screenshots/minhas-contas-${density}dpi.png"
             python3 - "$density" <<'PY'
-          import sys
-          from PIL import Image
+          import os, struct, sys
           density = sys.argv[1]
           path = f"emulator-screenshots/minhas-contas-{density}dpi.png"
-          image = Image.open(path)
+          with open(path, "rb") as stream:
+              header = stream.read(24)
+          assert header[:8] == b"\x89PNG\r\n\x1a\n", f"{path}: invalid PNG signature"
+          actual = struct.unpack(">II", header[16:24])
           expected = (720, 1600) if density == "320" else (945, 2100)
-          assert image.size == expected, f"{path}: got {image.size}, expected {expected}"
-          assert image.getbbox(), f"{path}: screenshot is blank"
-          print(f"{path}: {image.size}, {image.mode}, non-blank")
+          assert actual == expected, f"{path}: got {actual}, expected {expected}"
+          assert os.path.getsize(path) > 10_000, f"{path}: screenshot file is unexpectedly small"
+          print(f"{path}: {actual[0]}x{actual[1]} PNG, {os.path.getsize(path)} bytes")
           PY
           }
 

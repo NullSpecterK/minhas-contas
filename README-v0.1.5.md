@@ -11,7 +11,7 @@ Versão Android: **0.1.5** · `versionCode 6`.
 
 ## Teste 320 e 420 DPI
 
-O workflow `.github/workflows/build-android.yml` inicia dois Android Virtual Devices (API 35, perfil Pixel 7, retrato 1080×2400 px), definindo densidade com `adb shell wm density 320` e `420`. Ele serve a pasta `website/` da própria branch por HTTP dentro do runner e salva capturas de tela como artifacts separados. A permissão HTTP só existe no manifest do build debug de teste; o Release continua com HTTPS e o endereço de produção.
+O workflow `.github/workflows/build-android.yml` inicia dois Android Virtual Devices (API 35, perfil Pixel 7, retrato com 360×800 dp): 720×1600 px a 320 DPI e 945×2100 px a 420 DPI. Assim a largura lógica é igual e a densidade varia, para comparar a quebra de texto sem dar ao perfil de 320 DPI uma tela lógica artificialmente mais larga. Ele serve a pasta `website/` da própria branch por HTTP dentro do runner e salva capturas de tela como artifacts separados. A permissão HTTP só existe no manifest do build debug de teste; o Release continua com HTTPS e o endereço de produção.
 
 Isso é um teste por emulador, não um teste nos aparelhos físicos.
 

@@ -1,85 +1,178 @@
 package br.com.nullspecterk.minhascontas
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.text.NumberFormat
 import java.util.Calendar
-import java.util.Date
+import java.util.GregorianCalendar
 import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
 
 class DailyMotivationWidgetProvider : AppWidgetProvider() {
 
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
-    ) {
-        appWidgetIds.forEach { updateWidget(context, appWidgetManager, it) }
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        ids.forEach { updateWidget(context, manager, it) }
+        scheduleNextMidnight(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        when (intent.action) {
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_BOOT_COMPLETED,
+            ACTION_WIDGET_MIDNIGHT -> {
+                updateAll(context)
+                scheduleNextMidnight(context)
+            }
+        }
     }
 
     companion object {
-        private val fallbackPhrases = listOf(
-            "Um passo de cada vez, hoje já é um bom dia para organizar.",
-            "Você não precisa resolver tudo hoje, só o próximo passo.",
-            "Devagar também é progresso."
-        )
-
-        fun updateWidget(
-            context: Context,
-            manager: AppWidgetManager,
-            widgetId: Int
-        ) {
-            val views = RemoteViews(context.packageName, R.layout.widget_daily_motivation)
-            val phrases = loadPhrases(context)
-            val calendar = Calendar.getInstance()
-            val dayIndex = (calendar.get(Calendar.DAY_OF_YEAR) - 1) % phrases.size
-            val phrase = phrases[dayIndex]
-            val dateLabel = SimpleDateFormat(
-                "EEEE, d 'de' MMMM",
-                Locale("pt", "BR")
-            ).format(Date())
-
-            views.setTextViewText(R.id.widget_date, dateLabel)
-            views.setTextViewText(R.id.widget_phrase, phrase)
-
-            val openIntent = Intent(context, MainActivity::class.java)
-            val openPendingIntent = PendingIntent.getActivity(
-                context,
-                widgetId,
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_open, openPendingIntent)
-
-            manager.updateAppWidget(widgetId, views)
-        }
-
-        private fun loadPhrases(context: Context): List<String> {
-            return try {
-                val json = context.assets.open("daily-motivations.json")
-                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val array = JSONArray(json)
-                (0 until array.length())
-                    .map { array.getString(it).trim() }
-                    .filter { it.isNotEmpty() }
-                    .takeIf { it.isNotEmpty() } ?: fallbackPhrases
-            } catch (_: Exception) {
-                fallbackPhrases
-            }
-        }
+        const val PREFS_NAME = "minhas_contas_widget"
+        const val PREFS_SUMMARY = "summary_json"
+        private const val ACTION_WIDGET_MIDNIGHT = "br.com.nullspecterk.minhascontas.ACTION_WIDGET_MIDNIGHT"
+        private const val REQUEST_MIDNIGHT = 81405
+        private const val FALLBACK = "Abra o app para atualizar"
 
         fun updateAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, DailyMotivationWidgetProvider::class.java)
-            val ids = manager.getAppWidgetIds(component)
-            ids.forEach { updateWidget(context, manager, it) }
+            manager.getAppWidgetIds(component).forEach { updateWidget(context, manager, it) }
+            scheduleNextMidnight(context)
+        }
+
+        private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+            val views = RemoteViews(context.packageName, R.layout.widget_daily_motivation)
+            val today = Calendar.getInstance()
+            val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(today.time)
+            val todayMonthKey = SimpleDateFormat("yyyy-MM", Locale.US).format(today.time)
+            val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(PREFS_SUMMARY, null)
+            val summary = try {
+                if (stored.isNullOrBlank()) null else JSONObject(stored)
+            } catch (_: Exception) { null }
+            val summaryMonthKey = summary?.optString("monthKey", "") ?: ""
+            val deviceMonthKey = summary?.optString("deviceMonthKey", "") ?: ""
+            val summaryDateKey = summary?.optString("syncDateKey", "") ?: ""
+            // Mês selecionado no app pode ser histórico/futuro; o mês do aparelho
+            // determina quando um resumo financeiro precisa ser atualizado.
+            val summaryUsable = summary != null &&
+                (summaryDateKey == todayKey || deviceMonthKey == todayMonthKey)
+            val monthLabel = if (summaryUsable) summary?.optString("monthLabel", "") ?: "" else
+                SimpleDateFormat("MMMM 'de' yyyy", Locale("pt", "BR")).format(today.time)
+            val balance = if (summaryUsable) summary?.optString("balanceText", FALLBACK) ?: FALLBACK else FALLBACK
+            val dataAvailable = summaryUsable && (summary?.optBoolean("dataAvailable", false) == true)
+            val dayForMonth = if (summaryMonthKey == todayMonthKey) today.get(Calendar.DAY_OF_MONTH) else 1
+            val nextBillInfo = if (dataAvailable) nextBill(summary, dayForMonth, summaryMonthKey) else Pair(FALLBACK, "")
+            val phrase = phraseForToday(context, today)
+            val dateLabel = SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).format(today.time)
+
+            views.setTextViewText(R.id.widget_month, monthLabel.ifBlank { todayMonthKey })
+            views.setTextViewText(R.id.widget_date, dateLabel)
+            views.setTextViewText(R.id.widget_balance, balance.ifBlank { FALLBACK })
+            views.setTextViewText(R.id.widget_next_bill, nextBillInfo.first.ifBlank { FALLBACK })
+            views.setTextViewText(R.id.widget_next_meta, nextBillInfo.second)
+            views.setTextViewText(R.id.widget_phrase, phrase)
+            views.setViewVisibility(R.id.widget_next_meta, if (nextBillInfo.second.isBlank()) View.GONE else View.VISIBLE)
+
+            val openIntent = Intent(context, MainActivity::class.java)
+            val openPendingIntent = PendingIntent.getActivity(
+                context, widgetId, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
+            views.setOnClickPendingIntent(R.id.widget_open, openPendingIntent)
+            manager.updateAppWidget(widgetId, views)
+        }
+
+        private data class PendingBill(val name: String, val amount: Double, val day: Int)
+
+        private fun nextBill(summary: JSONObject?, todayDay: Int, monthKey: String): Pair<String, String> {
+            val billsJson = summary?.optJSONArray("pendingBills") ?: return Pair(
+                summary?.optString("nextBillText", FALLBACK) ?: FALLBACK,
+                summary?.optString("nextBillMeta", "") ?: ""
+            )
+            val bills = mutableListOf<PendingBill>()
+            for (index in 0 until billsJson.length()) {
+                val item = billsJson.optJSONObject(index) ?: continue
+                val name = item.optString("name", "Conta").take(60)
+                val amount = item.optDouble("amount", Double.NaN)
+                val day = item.optInt("day", 0)
+                if (name.isNotBlank() && amount.isFinite() && amount >= 0 && day in 0..31) {
+                    bills += PendingBill(name, amount, day)
+                }
+            }
+            if (bills.isEmpty()) {
+                return if (summary?.optBoolean("dataAvailable", false) == true)
+                    Pair("Nenhuma conta pendente", "") else Pair(FALLBACK, "")
+            }
+            val overdue = bills.filter { it.day in 1 until todayDay }.minByOrNull { it.day }
+            val next = overdue
+                ?: bills.filter { it.day >= todayDay && it.day > 0 }.minByOrNull { it.day }
+                ?: bills.firstOrNull { it.day == 0 }
+                ?: bills.first()
+            val money = NumberFormat.getCurrencyInstance(Locale("pt", "BR")).format(next.amount)
+            val title = "${next.name} · $money"
+            val meta = if (next.day == 0) "Dia não informado" else {
+                val prefix = if (overdue != null) "Vencida · " else ""
+                prefix + "Vencimento: " + String.format(Locale.US, "%02d/%s", next.day, monthKey.substringAfter('-', ""))
+            }
+            return Pair(title, meta)
+        }
+
+        private fun phraseForToday(context: Context, calendar: Calendar): String {
+            val phrases = try {
+                val json = context.assets.open("daily-motivations.json")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val array = JSONArray(json)
+                (0 until array.length()).map { array.optString(it).trim() }.filter { it.isNotEmpty() }
+            } catch (_: Exception) { emptyList() }
+            if (phrases.isEmpty()) return "Um passo de cada vez."
+            // Sete datas consecutivas usam sete índices diferentes; a lista tem 100.
+            val localDateAsUtc = GregorianCalendar(TimeZone.getTimeZone("UTC")).apply {
+                clear()
+                set(calendar.get(Calendar.YEAR), calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
+            }
+            val daySerial = TimeUnit.MILLISECONDS.toDays(localDateAsUtc.timeInMillis)
+            val index = Math.floorMod(daySerial, phrases.size.toLong()).toInt()
+            return phrases[index]
+        }
+
+        private fun scheduleNextMidnight(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, DailyMotivationWidgetProvider::class.java).setAction(ACTION_WIDGET_MIDNIGHT)
+            val pending = PendingIntent.getBroadcast(
+                context, REQUEST_MIDNIGHT, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val next = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, 1)
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 5)
+                set(Calendar.MILLISECOND, 0)
+            }
+            // Alarme não exato; o Android pode atrasá-lo um pouco durante o Doze.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
+            } else {
+                @Suppress("DEPRECATION")
+                alarmManager.set(AlarmManager.RTC_WAKEUP, next.timeInMillis, pending)
+            }
         }
     }
 }

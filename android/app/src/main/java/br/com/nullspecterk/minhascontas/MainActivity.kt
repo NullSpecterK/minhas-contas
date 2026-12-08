@@ -45,6 +45,7 @@ import android.view.WindowInsets
 import android.webkit.ValueCallback
 import android.widget.Toast
 import java.io.OutputStream
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -87,6 +88,53 @@ class MainActivity : Activity() {
         }
     }
 
+
+    inner class NativeWidgetBridge {
+        @JavascriptInterface
+        fun updateWidgetData(payload: String) {
+            if (payload.length > 8000) return
+            try {
+                val incoming = JSONObject(payload)
+                val monthKey = incoming.optString("monthKey", "")
+                if (!Regex("^\\d{4}-(0[1-9]|1[0-2])$").matches(monthKey)) return
+                val syncDateKey = incoming.optString("syncDateKey", "")
+                if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(syncDateKey)) return
+                val deviceMonthKey = incoming.optString("deviceMonthKey", "")
+                if (!Regex("^\\d{4}-(0[1-9]|1[0-2])$").matches(deviceMonthKey)) return
+                val incomingBills = incoming.optJSONArray("pendingBills") ?: org.json.JSONArray()
+                val safeBills = org.json.JSONArray()
+                for (index in 0 until minOf(incomingBills.length(), 30)) {
+                    val bill = incomingBills.optJSONObject(index) ?: continue
+                    val name = bill.optString("name", "Conta").take(60)
+                    val amount = bill.optDouble("amount", Double.NaN)
+                    val day = bill.optInt("day", 0)
+                    if (name.isBlank() || !amount.isFinite() || amount < 0 || day !in 0..31) continue
+                    safeBills.put(JSONObject().apply {
+                        put("name", name)
+                        put("amount", amount)
+                        put("day", day)
+                    })
+                }
+                val safe = JSONObject().apply {
+                    put("monthKey", monthKey)
+                    put("deviceMonthKey", deviceMonthKey)
+                    put("syncDateKey", syncDateKey)
+                    put("monthLabel", incoming.optString("monthLabel", "").take(48))
+                    put("balanceText", incoming.optString("balanceText", "Abra o app para atualizar").take(64))
+                    put("nextBillText", incoming.optString("nextBillText", "Abra o app para atualizar").take(100))
+                    put("nextBillMeta", incoming.optString("nextBillMeta", "").take(64))
+                    put("pendingBills", safeBills)
+                    put("dataAvailable", incoming.optBoolean("dataAvailable", false))
+                }
+                getSharedPreferences(DailyMotivationWidgetProvider.PREFS_NAME, MODE_PRIVATE)
+                    .edit().putString(DailyMotivationWidgetProvider.PREFS_SUMMARY, safe.toString()).apply()
+                runOnUiThread { DailyMotivationWidgetProvider.updateAll(this@MainActivity) }
+            } catch (_: Exception) {
+                // A integração do widget nunca altera o armazenamento financeiro do site.
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         webView = WebView(this)
@@ -124,6 +172,7 @@ class MainActivity : Activity() {
         webView.isHorizontalScrollBarEnabled = false
         webView.isVerticalScrollBarEnabled = false
         webView.addJavascriptInterface(NativeDownloads(), "NativeDownloads")
+        webView.addJavascriptInterface(NativeWidgetBridge(), "NativeWidgetBridge")
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 view: WebView?,
@@ -184,7 +233,25 @@ class MainActivity : Activity() {
                           .kpi.feature{background:var(--pri)!important;color:var(--on)!important;border-color:var(--pri2)!important}.kpi.feature *{color:var(--on)!important}
                           .btn{min-height:48px;border-radius:8px!important;border:1px solid var(--line)!important;background:var(--surface)!important;color:var(--ink)!important;font-family:system-ui,-apple-system,Segoe UI,sans-serif!important;font-weight:650}
                           .btn.cta,.btn.primary{background:var(--pri)!important;color:var(--on)!important;border-color:var(--pri)!important}
-                          input,select,textarea,button{min-height:48px;max-width:100%;font-family:system-ui,-apple-system,Segoe UI,sans-serif!important}
+                          input,select,textarea,button{min-height:48px;max-width:100%;min-width:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif!important;box-sizing:border-box}
+                          .btn,button:not(.icon-btn):not(.fab){height:auto;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.25;max-width:100%;min-width:0}
+                          label,.hint,.step p,.card p,.page-head p,.stat span,.cc-foot span,.t-name,.t-meta{min-width:0;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+                          .form-row,.form-row>* , .step>div,.card,.card-h,.page-head,.grid,.stack,.content,.view{min-width:0;max-width:100%}
+                          .form-row{grid-template-columns:minmax(0,1fr)}
+                          .form-row>*{width:100%}
+                          .period .lbl{min-width:0;white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.2}
+                          .period .lbl small{white-space:normal;line-height:1.2}
+                          @media(max-width:480px){
+                            .topbar{flex-wrap:wrap;row-gap:.45rem;align-items:center}
+                            .period{flex:1 1 12rem;min-width:0;max-width:none}
+                            .period .lbl{flex:1 1 auto;min-width:0}
+                            #btn-today{margin-left:0;white-space:normal;height:auto}
+                            .card-h{flex-wrap:wrap}
+                            .step{grid-template-columns:2rem minmax(0,1fr);gap:.65rem;padding:.8rem}
+                            .stat-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
+                            .choice-row{grid-template-columns:minmax(0,1fr)}
+                          }
+                          @media(max-width:360px){.content{padding-left:.75rem;padding-right:.75rem}.card{padding:.9rem}.toolbar{grid-template-columns:minmax(0,1fr)}.toolbar .search{grid-column:auto}.stat-grid{grid-template-columns:minmax(0,1fr)}}
                           .num,.val,.money,.amount,.c-val{font-family:system-ui,-apple-system,Segoe UI,sans-serif!important;font-variant-numeric:tabular-nums}.r,.c-val,.amount{text-align:right}
                           html, body { width:100% !important; max-width:100% !important; overflow-x:hidden !important; overscroll-behavior-x:none !important; touch-action:pan-y !important; }
                           @media(max-width:767px){ .topbar{padding-top:max(16px,env(safe-area-inset-top,0px),calc(var(--mc-safe-top,0px) + 12px)) !important;} .period{min-height:48px;} .bottom-nav{padding-bottom:max(12px,env(safe-area-inset-bottom,0px),var(--mc-safe-bottom,0px)) !important;} .content{padding-bottom:calc(8.5rem + max(12px,env(safe-area-inset-bottom,0px),var(--mc-safe-bottom,0px))) !important;} .btn,button,input,select{min-height:48px;} }

@@ -15,12 +15,9 @@ permissions:
 
 jobs:
   emulator-smoke:
-    name: Android emulator — ${{ matrix.density }} DPI
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        density: [320, 420]
+    name: Android AVD — 320 and 420 DPI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,10 +28,10 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
+      - name: Set up Android SDK and emulator
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 emulator system-images;android-35;google_apis;x86_64'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -76,51 +73,96 @@ jobs:
           cat /tmp/minhas-contas-web.log
           exit 1
 
-      - name: Build debug app pointed at the branch website
+      - name: Build debug APK for visual tests
         working-directory: android
         run: gradle --no-daemon -PminhasContasStartUrl="http://10.0.2.2:8000/#contas-cartoes" assembleDebug
 
-      - name: Run emulator and capture portrait screen
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_7
-          cores: 2
-          ram-size: 2048M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
-          disable-animations: true
-          script: |
-            set -euo pipefail
-            DENSITY="${{ matrix.density }}"
-            if [ "$DENSITY" = "320" ]; then
-              adb shell wm size 720x1600
-            elif [ "$DENSITY" = "420" ]; then
-              adb shell wm size 945x2100
-            else
-              echo "Unsupported test density: $DENSITY" >&2
-              exit 1
+      - name: Create and boot Android Virtual Device
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          echo "Checking KVM acceleration:"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          echo "Creating API 35 Google APIs AVD."
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+            --force --name minhas-contas-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          nohup "$ANDROID_HOME/emulator/emulator" \
+            -avd minhas-contas-api35 \
+            -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
+            -no-snapshot -no-metrics -camera-back none -memory 4096 -cores 4 \
+            > /tmp/minhas-contas-emulator.log 2>&1 &
+          echo $! > /tmp/minhas-contas-emulator.pid
+          adb start-server
+          booted=false
+          for attempt in $(seq 1 180); do
+            state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$state" = "1" ]; then
+              booted=true
+              break
             fi
-            adb shell wm density "$DENSITY"
+            sleep 2
+          done
+          if [ "$booted" != "true" ]; then
+            echo "AVD did not finish booting. Emulator log:"
+            tail -n 250 /tmp/minhas-contas-emulator.log || true
+            adb devices -l || true
+            exit 1
+          fi
+          adb shell settings put system font_scale 1.0
+          adb shell settings put system user_rotation 0
+          adb shell input keyevent 82 || true
+          echo "Android API 35 emulator booted."
+
+      - name: Install app and capture at 320 and 420 DPI
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          mkdir -p emulator-screenshots
+          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+
+          capture_density() {
+            density="$1"
+            if [ "$density" = "320" ]; then
+              size="720x1600"
+            elif [ "$density" = "420" ]; then
+              size="945x2100"
+            else
+              echo "Unsupported DPI: $density" >&2
+              return 1
+            fi
+
+            echo "Configuring portrait screen: $size at $density DPI"
+            adb shell wm size "$size"
+            adb shell wm density "$density"
             adb shell wm size
             adb shell wm density
-            adb shell settings put system font_scale 1.0
-            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             adb shell am force-stop br.com.nullspecterk.minhascontas
             adb shell am start -n br.com.nullspecterk.minhascontas/.MainActivity
-            sleep 40
+            sleep 35
             adb shell dumpsys activity activities | grep -q 'br.com.nullspecterk.minhascontas'
-            mkdir -p emulator-screenshots
             adb shell screencap -p /sdcard/minhas-contas.png
-            adb pull /sdcard/minhas-contas.png "emulator-screenshots/minhas-contas-${{ matrix.density }}dpi.png"
-            file "emulator-screenshots/minhas-contas-${{ matrix.density }}dpi.png"
+            adb pull /sdcard/minhas-contas.png "emulator-screenshots/minhas-contas-${density}dpi.png"
+            python3 - "$density" <<'PY'
+          import sys
+          from PIL import Image
+          density = sys.argv[1]
+          path = f"emulator-screenshots/minhas-contas-{density}dpi.png"
+          image = Image.open(path)
+          expected = (720, 1600) if density == "320" else (945, 2100)
+          assert image.size == expected, f"{path}: got {image.size}, expected {expected}"
+          assert image.getbbox(), f"{path}: screenshot is blank"
+          print(f"{path}: {image.size}, {image.mode}, non-blank")
+          PY
+          }
 
-      - name: Upload emulator screenshot
+          capture_density 320
+          capture_density 420
+
+      - name: Upload emulator screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: MinhaContas-preview-${{ matrix.density }}dpi
-          path: emulator-screenshots/minhas-contas-${{ matrix.density }}dpi.png
+          name: MinhaContas-emulator-screenshots-320-420dpi
+          path: emulator-screenshots/*.png
           if-no-files-found: error
           retention-days: 30
 

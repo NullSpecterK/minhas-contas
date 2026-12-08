@@ -85,20 +85,20 @@ jobs:
           getent group kvm
           sudo usermod -aG kvm "$USER"
           echo "Checking KVM acceleration with the kvm group:"
-          sg kvm -c '"$ANDROID_HOME/emulator/emulator" -accel-check'
+          timeout 20s sg kvm -c '"$ANDROID_HOME/emulator/emulator" -accel-check'
           echo "Creating API 35 Google APIs AVD."
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+          echo no | timeout 120s "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --force --name minhas-contas-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
-          sg kvm -c 'nohup "$ANDROID_HOME/emulator/emulator" \
+          timeout 20s sg kvm -c 'nohup "$ANDROID_HOME/emulator/emulator" \
             -avd minhas-contas-api35 \
             -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
             -no-snapshot -no-metrics -camera-back none -memory 4096 -cores 4 \
             > /tmp/minhas-contas-emulator.log 2>&1 < /dev/null & echo $!' \
             > /tmp/minhas-contas-emulator.pid
-          adb start-server
+          timeout 15s adb start-server
           booted=false
-          for attempt in $(seq 1 180); do
-            state="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+          for attempt in $(seq 1 90); do
+            state="$(timeout 4s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
             if [ "$state" = "1" ]; then
               booted=true
               break
@@ -108,12 +108,12 @@ jobs:
           if [ "$booted" != "true" ]; then
             echo "AVD did not finish booting. Emulator log:"
             tail -n 250 /tmp/minhas-contas-emulator.log || true
-            adb devices -l || true
+            timeout 10s adb devices -l || true
             exit 1
           fi
-          adb shell settings put system font_scale 1.0
-          adb shell settings put system user_rotation 0
-          adb shell input keyevent 82 || true
+          timeout 10s adb shell settings put system font_scale 1.0
+          timeout 10s adb shell settings put system user_rotation 0
+          timeout 10s adb shell input keyevent 82 || true
           echo "Android API 35 emulator booted."
 
       - name: Install app and capture at 320 and 420 DPI

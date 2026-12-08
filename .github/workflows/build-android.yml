@@ -86,14 +86,20 @@ jobs:
           sudo usermod -aG kvm "$USER"
           echo "Checking KVM acceleration with the kvm group:"
           timeout 20s sg kvm -c '"$ANDROID_HOME/emulator/emulator" -accel-check'
-          echo "Creating API 35 Google APIs AVD."
+
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/minhas-contas-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "Creating API 35 Google APIs AVD in $ANDROID_AVD_HOME."
           echo no | timeout 120s "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-            --force --name minhas-contas-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
-          timeout 20s sg kvm -c 'nohup "$ANDROID_HOME/emulator/emulator" \
-            -avd minhas-contas-api35 \
-            -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
-            -no-snapshot -no-metrics -camera-back none -memory 4096 -cores 4 \
-            > /tmp/minhas-contas-emulator.log 2>&1 < /dev/null & echo $!' \
+            --force --name minhas-contas-api35 \
+            --package "system-images;android-35;google_apis;x86_64" \
+            --device "pixel_2" --path "$ANDROID_AVD_HOME/minhas-contas-api35.avd"
+          echo "Checking the created AVD files:"
+          ls -lah "$ANDROID_AVD_HOME"
+          test -s "$ANDROID_AVD_HOME/minhas-contas-api35.ini"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd
+
+          timeout 20s sg kvm -c "env ANDROID_AVD_HOME='$ANDROID_AVD_HOME' nohup '$ANDROID_HOME/emulator/emulator' -avd minhas-contas-api35 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics -camera-back none -memory 4096 -cores 4 > /tmp/minhas-contas-emulator.log 2>&1 < /dev/null & echo \$!" \
             > /tmp/minhas-contas-emulator.pid
           timeout 15s adb start-server
           booted=false

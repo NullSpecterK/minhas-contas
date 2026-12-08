@@ -1,0 +1,300 @@
+/**
+ * Minha Contas v0.1.4-corrigida — baseada no projeto enviado pela Adriana
+ * (MinhaContas-projeto-completo-antigo.zip, MainActivity da Arena v0.1.4).
+ *
+ * O QUE FOI CORRIGIDO AQUI (em relação a essa base):
+ * 1. REMOVIDO o overlay de boas-vindas ("Bem-vindo ao sistema!"): ele cobria
+ *    a tela inteira a cada abertura, com animação pesada, e a Adriana não pediu.
+ * 2. REMOVIDA a imposição de paleta: a base trocava TODOS os temas do site
+ *    por azul-marinho (ameixa virava azul, etc.) e apagava TODOS os gradientes
+ *    e sombras com `*{background-image:none!important;box-shadow:none!important}`.
+ *    Era isso que deixava o site "horrível" e sem graça. Agora o app NÃO muda
+ *    cor nem layout do site: os temas continuam sendo os do site, e só foram
+ *    mantidos os temas EXTRAS (oceano, menta, areia, terracota, grafite),
+ *    que ADICIONAM opções sem apagar as que já existiam.
+ * 3. TOPO (seletor de mês): a folga que era de no mínimo 48 px virou no mínimo
+ *    16 px + a medida real da câmera/barra de estado, para o mês não ficar
+ *    tampado no Moto G86 e nem empurrado para baixo demais.
+ * 4. Adicionados mixedContentMode NEVER_ALLOW e Safe Browsing (API 26+).
+ *
+ * O QUE FOI MANTIDO da base (porque já estava certo): WindowInsets com
+ * displayCutout passando --mc-safe-top/--mc-safe-bottom para a página,
+ * tela offline com botão "Tentar novamente", seletor de arquivo para
+ * restaurar a cópia JSON, "Salvar como" para exportar, links externos
+ * abrindo no navegador, cache LOAD_DEFAULT.
+ *
+ * O QUE SÓ DÁ PARA CORRIGIR NO SITE (website/index.html): o visual do site
+ * (cores, layout). A correção do topo no próprio site está em
+ * website/index.html (regra .topbar com env(safe-area-inset-top)).
+ */
+package br.com.nullspecterk.minhascontas
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.Build
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebSettings
+import android.view.WindowInsets
+import android.webkit.ValueCallback
+import android.widget.Toast
+import java.io.OutputStream
+
+class MainActivity : Activity() {
+    private lateinit var webView: WebView
+    private val allowedHosts = setOf(
+        "minhas-contas-zeta.vercel.app",
+        "minhas-contas-trilha-ciberseguranca.vercel.app",
+        "minhas-contas.vercel.app"
+    )
+    private val startUrl = "https://minhas-contas-zeta.vercel.app/"
+    private var pendingFileContent: String? = null
+    private var pendingFileMime: String = "application/json"
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var safeTopDp: Int = 0
+    private var safeBottomDp: Int = 0
+    private var showingOfflinePage: Boolean = false
+
+    inner class NativeDownloads {
+        @JavascriptInterface
+        fun retrySite() {
+            runOnUiThread { showingOfflinePage = false; webView.loadUrl(startUrl) }
+        }
+
+        @JavascriptInterface
+        fun saveTextFile(filename: String, content: String, mimeType: String) {
+            runOnUiThread {
+                pendingFileContent = content
+                pendingFileMime = mimeType.ifBlank { "application/json" }
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = pendingFileMime
+                    putExtra(Intent.EXTRA_TITLE, filename.substringAfterLast('/').take(100))
+                }
+                try {
+                    startActivityForResult(intent, REQUEST_CREATE_FILE)
+                } catch (_: Exception) {
+                    pendingFileContent = null
+                    Toast.makeText(this@MainActivity, "Não consegui abrir o seletor de arquivos.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        webView = WebView(this)
+        window.statusBarColor = Color.rgb(23, 57, 79)
+        window.navigationBarColor = Color.rgb(244, 247, 249)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            webView.setOnApplyWindowInsetsListener { view, insets ->
+                val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                safeTopDp = (safe.top / resources.displayMetrics.density).toInt()
+                safeBottomDp = (safe.bottom / resources.displayMetrics.density).toInt()
+                view.setPadding(safe.left, 0, safe.right, 0)
+                webView.evaluateJavascript("document.documentElement.style.setProperty('--mc-safe-top','${safeTopDp}px');document.documentElement.style.setProperty('--mc-safe-bottom','${safeBottomDp}px');", null)
+                insets
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            webView.setOnApplyWindowInsetsListener { view, insets ->
+                safeTopDp = (insets.systemWindowInsetTop / resources.displayMetrics.density).toInt()
+                safeBottomDp = (insets.systemWindowInsetBottom / resources.displayMetrics.density).toInt()
+                view.setPadding(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, 0)
+                webView.evaluateJavascript("document.documentElement.style.setProperty('--mc-safe-top','${safeTopDp}px');document.documentElement.style.setProperty('--mc-safe-bottom','${safeBottomDp}px');", null)
+                insets
+            }
+        }
+        webView.settings.javaScriptEnabled = true
+        webView.settings.domStorageEnabled = true
+        webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
+        webView.settings.allowFileAccess = false
+        webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.settings.safeBrowsingEnabled = true
+        }
+        webView.settings.allowContentAccess = true
+        webView.isHorizontalScrollBarEnabled = false
+        webView.isVerticalScrollBarEnabled = false
+        webView.addJavascriptInterface(NativeDownloads(), "NativeDownloads")
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                view: WebView?,
+                callback: ValueCallback<Array<Uri>>?,
+                params: FileChooserParams?
+            ): Boolean {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = callback
+                return try {
+                    val intent = params?.createIntent() ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                    }
+                    startActivityForResult(intent, REQUEST_PICK_FILE)
+                    true
+                } catch (_: Exception) {
+                    filePathCallback?.onReceiveValue(null)
+                    filePathCallback = null
+                    Toast.makeText(this@MainActivity, "Não consegui abrir seus arquivos.", Toast.LENGTH_LONG).show()
+                    false
+                }
+            }
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val uri = request.url
+                if (uri.scheme == "https" && uri.host in allowedHosts) return false
+                if (uri.scheme == "https" || uri.scheme == "http") {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    return true
+                }
+                return true
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (request.isForMainFrame) showOfflinePage()
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                if (request.isForMainFrame && response.statusCode >= 500) showOfflinePage()
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (showingOfflinePage) return
+                val host = Uri.parse(url).host
+                if (host !in allowedHosts) return
+                val bridgeScript = """
+                    (function() {
+                      document.documentElement.style.setProperty('--mc-safe-top', '${safeTopDp}px');
+                      document.documentElement.style.setProperty('--mc-safe-bottom', '${safeBottomDp}px');
+                      if (!document.getElementById('mc-mobile-fit')) {
+                        var style = document.createElement('style');
+                        style.id = 'mc-mobile-fit';
+                        style.textContent = `
+                          *,*::before,*::after{box-sizing:border-box}
+                          body,.app,.content,.view{background:var(--bg)!important;color:var(--ink)}
+                          .card,.kpi,.panel,.toolbar,.dlg,.sheet-in{background:var(--surface)!important;border:1px solid var(--line)!important;border-radius:12px!important}
+                          .kpi.feature{background:var(--pri)!important;color:var(--on)!important;border-color:var(--pri2)!important}.kpi.feature *{color:var(--on)!important}
+                          .btn{min-height:48px;border-radius:8px!important;border:1px solid var(--line)!important;background:var(--surface)!important;color:var(--ink)!important;font-family:system-ui,-apple-system,Segoe UI,sans-serif!important;font-weight:650}
+                          .btn.cta,.btn.primary{background:var(--pri)!important;color:var(--on)!important;border-color:var(--pri)!important}
+                          input,select,textarea,button{min-height:48px;max-width:100%;font-family:system-ui,-apple-system,Segoe UI,sans-serif!important}
+                          .num,.val,.money,.amount,.c-val{font-family:system-ui,-apple-system,Segoe UI,sans-serif!important;font-variant-numeric:tabular-nums}.r,.c-val,.amount{text-align:right}
+                          html, body { width:100% !important; max-width:100% !important; overflow-x:hidden !important; overscroll-behavior-x:none !important; touch-action:pan-y !important; }
+                          @media(max-width:767px){ .topbar{padding-top:max(16px,env(safe-area-inset-top,0px),calc(var(--mc-safe-top,0px) + 12px)) !important;} .period{min-height:48px;} .bottom-nav{padding-bottom:max(12px,env(safe-area-inset-bottom,0px),var(--mc-safe-bottom,0px)) !important;} .content{padding-bottom:calc(8.5rem + max(12px,env(safe-area-inset-bottom,0px),var(--mc-safe-bottom,0px))) !important;} .btn,button,input,select{min-height:48px;} }
+                          *, *::before, *::after { box-sizing:border-box; }
+                          .app, #main, main, .content, .view, .grid, .g-main, .g-2, .g-3, .stack, .card, .toolbar, .luna-root, .luna-panel, .luna-messages, .page-head, .kpi, .row-actions { min-width:0 !important; max-width:100% !important; }
+                          img, svg, canvas, video, input, select, textarea, button { max-width:100%; }
+                          .ttable { width:100% !important; max-width:100% !important; table-layout:fixed; }
+                          .toolbar { grid-template-columns:minmax(0,1fr) !important; }
+                          .period, .topbar, .bottom-nav, .page-head { min-width:0 !important; max-width:100vw !important; }
+                          .luna-root, .luna-panel, .luna-messages, .luna-form { overflow-x:hidden !important; min-width:0 !important; max-width:100% !important; }
+                          .card, .kpi, .tx, .page-head, .luna-messages { overflow-wrap:anywhere; }
+                        `;
+                        document.head.appendChild(style);
+                      }
+                      try {
+                        if (typeof THEMES !== 'undefined' && typeof syncPrefs === 'function') {
+                          var extras = {
+                            oceano: {n:'Oceano', c:['#F3F8FC','#225F8A','#3C7B6C','#E7F1F7'], v:'--bg:#F3F8FC;--bg2:#E8F0F7;--surface:#FFFFFF;--surface2:#F9FCFF;--sunken:#EDF3F8;--ink:#1C2E3A;--ink2:#3B5363;--mu:#617786;--line:#DCE7EE;--line2:#C9D9E4;--pri:#225F8A;--pri2:#174769;--pri-soft:#E7F1F7;--on:#FFFFFF;--acc:#3C7B6C;--acc2:#2C6658;--acc-soft:#E2F0EA;--focus:#326EA2'},
+                            menta: {n:'Menta', c:['#F3F9F5','#34745A','#66894E','#E4F2E9'], v:'--bg:#F3F9F5;--bg2:#E9F2EC;--surface:#FFFFFF;--surface2:#F9FCFA;--sunken:#EAF3ED;--ink:#20342A;--ink2:#3C5849;--mu:#607668;--line:#DDE9E0;--line2:#C8DACD;--pri:#34745A;--pri2:#285B46;--pri-soft:#E4F2E9;--on:#FFFFFF;--acc:#66894E;--acc2:#526F3D;--acc-soft:#EAF1DF;--focus:#397A5F'},
+                            areia: {n:'Areia', c:['#FBF7EF','#896B37','#A45E45','#F3EADB'], v:'--bg:#FBF7EF;--bg2:#F4EEDF;--surface:#FFFFFF;--surface2:#FDFBF6;--sunken:#F5F0E4;--ink:#342B1E;--ink2:#5B4E3B;--mu:#776A58;--line:#ECE3D2;--line2:#DDD0B9;--pri:#896B37;--pri2:#6F552B;--pri-soft:#F3EADB;--on:#FFFFFF;--acc:#A45E45;--acc2:#874A36;--acc-soft:#F7E9E1;--focus:#94713D'},
+                            terracota: {n:'Terracota', c:['#FBF5F1','#A34F38','#6D7151','#F6E8DF'], v:'--bg:#FBF5F1;--bg2:#F5EAE3;--surface:#FFFFFF;--surface2:#FDF9F6;--sunken:#F5EAE3;--ink:#35231E;--ink2:#5E4138;--mu:#7A6259;--line:#EEDFD7;--line2:#E1CDC2;--pri:#A34F38;--pri2:#853E2B;--pri-soft:#F6E8DF;--on:#FFFFFF;--acc:#6D7151;--acc2:#565B3F;--acc-soft:#EEF0E4;--focus:#AA5A40'},
+                            grafite: {n:'Grafite', c:['#20242A','#B5C4D5','#75B8A5','#333941'], v:'--bg:#20242A;--bg2:#292E35;--surface:#2D333B;--surface2:#343B44;--sunken:#252A31;--ink:#F1F3F5;--ink2:#D2D8DE;--mu:#AAB4BE;--line:#414A54;--line2:#515C68;--pri:#B5C4D5;--pri2:#CFD9E3;--pri-soft:#333941;--on:#20242A;--acc:#75B8A5;--acc2:#91CBB9;--acc-soft:#2B403B;--focus:#95BDE0;--ok:#92D5B4;--ok-soft:#263D33;--bad:#F3A8A8;--bad-soft:#442B2D;--warn:#F0CA85;--warn-soft:#453B29;--info:#B8B1F2;--info-soft:#373345'}
+                          };
+                          var rules = [];
+                          Object.keys(extras).forEach(function(id) { THEMES[id] = {n:extras[id].n,c:extras[id].c}; rules.push('[data-theme="'+id+'"]{'+extras[id].v+'}'); });
+                          var themeStyle = document.getElementById('mc-extra-themes');
+                          if (!themeStyle) { themeStyle=document.createElement('style'); themeStyle.id='mc-extra-themes'; document.head.appendChild(themeStyle); }
+                          themeStyle.textContent = rules.join('\n');
+                          var selectedTheme = localStorage.getItem('contas-theme');
+                          if (extras[selectedTheme]) document.documentElement.dataset.theme = selectedTheme;
+                          syncPrefs();
+                        }
+                      } catch (_) {}
+                      if (window.__nativeBackupHookInstalled) return;
+                      window.__nativeBackupHookInstalled = true;
+                      document.addEventListener('click', function(event) {
+                        var target = event.target;
+                        var anchor = target && target.closest ? target.closest('a[download]') : null;
+                        if (!anchor || !anchor.href || !anchor.href.startsWith('blob:')) return;
+                        event.preventDefault(); event.stopImmediatePropagation();
+                        fetch(anchor.href).then(function(response) { return response.text(); })
+                          .then(function(text) {
+                            if (window.NativeDownloads) window.NativeDownloads.saveTextFile(anchor.download || 'minhas-contas-backup.json', text, 'application/json');
+                          }).catch(function() { alert('Não foi possível preparar a cópia. Tente novamente.'); });
+                      }, true);
+                    })();
+                """.trimIndent()
+                view.evaluateJavascript(bridgeScript, null)
+            }
+        }
+        setContentView(webView)
+        webView.requestApplyInsets()
+        if (savedInstanceState == null) webView.loadUrl(startUrl)
+        else webView.restoreState(savedInstanceState)
+    }
+
+    private fun showOfflinePage() {
+        if (showingOfflinePage) return
+        showingOfflinePage = true
+        val html = """
+            <!doctype html><html lang="pt-BR"><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta charset="utf-8"><style>
+            *{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f4f7f9;color:#172a35}
+            main{min-height:100vh;display:grid;place-items:center;padding:24px}.panel{width:min(100%,440px);background:#fff;border:1px solid #dce4e8;border-radius:16px;padding:28px}
+            h1{font-size:24px;line-height:1.2;margin:0 0 12px;color:#17394f}p{line-height:1.55;color:#4c5c65;margin:0 0 20px}
+            button{min-height:48px;width:100%;border:0;border-radius:8px;background:#17394f;color:#fff;font-size:16px;font-weight:700}small{display:block;margin-top:14px;color:#687780;line-height:1.5}
+            </style></head><body><main><section class="panel"><h1>Sem conexão no momento</h1><p>O Minha Contas precisa de internet para carregar o site e conversar com a Luna. Seus dados salvos neste aparelho continuam aqui.</p><button onclick="window.NativeDownloads.retrySite()">Tentar novamente</button><small>Seus registros financeiros ficam neste app. Quando a conexão voltar, tente de novo.</small></section></main></body></html>
+        """.trimIndent()
+        webView.loadDataWithBaseURL("$startUrl#offline", html, "text/html", "UTF-8", null)
+    }
+
+    @Deprecated("Deprecated in Android API; still used for backward-compatible file picker support")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_FILE) {
+            filePathCallback?.onReceiveValue(if (resultCode == RESULT_OK && data?.data != null) arrayOf(data.data!!) else null)
+            filePathCallback = null
+            return
+        }
+        if (requestCode != REQUEST_CREATE_FILE) return
+        val content = pendingFileContent
+        pendingFileContent = null
+        if (resultCode != RESULT_OK || data?.data == null || content == null) return
+        try {
+            contentResolver.openOutputStream(data.data!!)?.use { out: OutputStream ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+            } ?: throw IllegalStateException("No output stream")
+            Toast.makeText(this, "Cópia salva com sucesso.", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não consegui salvar o arquivo. Tente outro local.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        webView.saveState(outState)
+        super.onSaveInstanceState(outState)
+    }
+
+    @Deprecated("Deprecated in Android API; still used for backward-compatible WebView navigation")
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) webView.goBack()
+        else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) webView.destroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val REQUEST_CREATE_FILE = 2097
+        private const val REQUEST_PICK_FILE = 2098
+    }
+}

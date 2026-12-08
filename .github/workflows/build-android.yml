@@ -1,13 +1,6 @@
 name: Build signed Android release
 
 on:
-  push:
-    branches:
-      - fix/dpi-picpay-widget
-    paths:
-      - "android/**"
-      - "website/**"
-      - ".github/workflows/build-android.yml"
   pull_request:
     branches:
       - main
@@ -100,8 +93,18 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            adb shell wm size 1080x2400
-            adb shell wm density ${{ matrix.density }}
+            DENSITY="${{ matrix.density }}"
+            if [ "$DENSITY" = "320" ]; then
+              adb shell wm size 720x1600
+            elif [ "$DENSITY" = "420" ]; then
+              adb shell wm size 945x2100
+            else
+              echo "Unsupported test density: $DENSITY" >&2
+              exit 1
+            fi
+            adb shell wm density "$DENSITY"
+            adb shell wm size
+            adb shell wm density
             adb shell settings put system font_scale 1.0
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             adb shell am force-stop br.com.nullspecterk.minhascontas

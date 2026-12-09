@@ -77,17 +77,20 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             val balance = if (summaryUsable) summary?.optString("balanceText", FALLBACK) ?: FALLBACK else FALLBACK
             val dataAvailable = summaryUsable && (summary?.optBoolean("dataAvailable", false) == true)
             val dayForMonth = if (summaryMonthKey == todayMonthKey) today.get(Calendar.DAY_OF_MONTH) else 1
-            val nextBillInfo = if (dataAvailable) nextBill(summary, dayForMonth, summaryMonthKey) else Pair(FALLBACK, "")
+            val nextBillInfo = if (dataAvailable) nextBill(summary, dayForMonth, summaryMonthKey)
+                else NextBillInfo(FALLBACK)
             val phrase = phraseForToday(context, today)
             val dateLabel = SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).format(today.time)
 
             views.setTextViewText(R.id.widget_month, monthLabel.ifBlank { todayMonthKey })
             views.setTextViewText(R.id.widget_date, dateLabel)
             views.setTextViewText(R.id.widget_balance, balance.ifBlank { FALLBACK })
-            views.setTextViewText(R.id.widget_next_bill, nextBillInfo.first.ifBlank { FALLBACK })
-            views.setTextViewText(R.id.widget_next_meta, nextBillInfo.second)
+            views.setTextViewText(R.id.widget_next_bill, nextBillInfo.name.ifBlank { FALLBACK })
+            views.setTextViewText(R.id.widget_next_amount, nextBillInfo.amount)
+            views.setTextViewText(R.id.widget_next_meta, nextBillInfo.due)
             views.setTextViewText(R.id.widget_phrase, phrase)
-            views.setViewVisibility(R.id.widget_next_meta, if (nextBillInfo.second.isBlank()) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.widget_next_amount, if (nextBillInfo.amount.isBlank()) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.widget_next_meta, if (nextBillInfo.due.isBlank()) View.GONE else View.VISIBLE)
 
             val openIntent = Intent(context, MainActivity::class.java)
             val openPendingIntent = PendingIntent.getActivity(
@@ -95,15 +98,16 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent)
-            views.setOnClickPendingIntent(R.id.widget_open, openPendingIntent)
             manager.updateAppWidget(widgetId, views)
         }
 
         private data class PendingBill(val name: String, val amount: Double, val day: Int)
+        private data class NextBillInfo(val name: String, val amount: String = "", val due: String = "")
 
-        private fun nextBill(summary: JSONObject?, todayDay: Int, monthKey: String): Pair<String, String> {
-            val billsJson = summary?.optJSONArray("pendingBills") ?: return Pair(
+        private fun nextBill(summary: JSONObject?, todayDay: Int, monthKey: String): NextBillInfo {
+            val billsJson = summary?.optJSONArray("pendingBills") ?: return NextBillInfo(
                 summary?.optString("nextBillText", FALLBACK) ?: FALLBACK,
+                "",
                 summary?.optString("nextBillMeta", "") ?: ""
             )
             val bills = mutableListOf<PendingBill>()
@@ -118,7 +122,7 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             }
             if (bills.isEmpty()) {
                 return if (summary?.optBoolean("dataAvailable", false) == true)
-                    Pair("Nenhuma conta pendente", "") else Pair(FALLBACK, "")
+                    NextBillInfo("Nenhuma conta pendente") else NextBillInfo(FALLBACK)
             }
             val overdue = bills.filter { it.day in 1 until todayDay }.minByOrNull { it.day }
             val next = overdue
@@ -126,12 +130,11 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
                 ?: bills.firstOrNull { it.day == 0 }
                 ?: bills.first()
             val money = NumberFormat.getCurrencyInstance(Locale("pt", "BR")).format(next.amount)
-            val title = "${next.name} · $money"
-            val meta = if (next.day == 0) "Dia não informado" else {
-                val prefix = if (overdue != null) "Vencida · " else ""
-                prefix + "Vencimento: " + String.format(Locale.US, "%02d/%s", next.day, monthKey.substringAfter('-', ""))
+            val due = if (next.day == 0) "Dia não informado" else {
+                val prefix = if (overdue != null) "Vencida · " else "Dia "
+                prefix + String.format(Locale.US, "%02d/%s", next.day, monthKey.substringAfter('-', ""))
             }
-            return Pair(title, meta)
+            return NextBillInfo(next.name, money, due)
         }
 
         private fun phraseForToday(context: Context, calendar: Calendar): String {

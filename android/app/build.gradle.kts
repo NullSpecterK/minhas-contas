@@ -4,14 +4,8 @@ plugins {
 }
 
 val releaseKeyPath = System.getenv("MC_RELEASE_KEYSTORE") ?: ""
-val emulatorStartUrl = providers.gradleProperty("minhasContasStartUrl").orElse("").get()
-val quotedEmulatorStartUrl = "\"" + emulatorStartUrl.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
-    buildFeatures {
-        buildConfig = true
-    }
-
     namespace = "br.com.nullspecterk.minhascontas"
     compileSdk = 35
 
@@ -21,7 +15,6 @@ android {
         targetSdk = 35
         versionCode = 6
         versionName = "0.1.5"
-        buildConfigField("String", "MINHAS_CONTAS_START_URL", quotedEmulatorStartUrl)
     }
 
     signingConfigs {

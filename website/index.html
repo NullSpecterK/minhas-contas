@@ -1901,6 +1901,7 @@ function setTheme(id){
  try{localStorage.setItem('contas-theme',id)}catch(e){}
  const mc=document.querySelector('meta[name=theme-color]');if(mc)mc.content=id==='noite'?'#1B1420':THEMES[id].c[1];
  syncPrefs();
+ if(typeof syncNativeWidget==='function')syncNativeWidget();
 }
 function applyPrefs(){
  const root=document.documentElement,sizes={small:.9,medium:1,large:1.1};
@@ -2121,7 +2122,8 @@ function syncNativeWidget(){
     nextMeta=next.day?(next.day<todayDay&&mk===key(now)?'Vencida · ':'')+'Vencimento: '+pad(next.day)+'/'+mk.slice(5):'Dia não informado';
    }else{nextTitle='Nenhuma conta pendente';nextMeta='';}
   }
-  window.NativeWidgetBridge.updateWidgetData(JSON.stringify({monthKey:mk,deviceMonthKey:deviceMonthKey,monthLabel:label,balanceText:balance,nextBillText:nextTitle,nextBillMeta:nextMeta,pendingBills:pendingBills,syncDateKey:key(now)+'-'+pad(now.getDate()),dataAvailable:hasData}));
+  const widgetTheme=String(localStorage.getItem('contas-theme')||theme||'ameixa').trim().toLowerCase();
+  window.NativeWidgetBridge.updateWidgetData(JSON.stringify({monthKey:mk,deviceMonthKey:deviceMonthKey,theme:widgetTheme,monthLabel:label,balanceText:balance,nextBillText:nextTitle,nextBillMeta:nextMeta,pendingBills:pendingBills,syncDateKey:key(now)+'-'+pad(now.getDate()),dataAvailable:hasData}));
  }catch(_){/* O site continua funcionando normalmente fora do aplicativo Android. */}
 }
 

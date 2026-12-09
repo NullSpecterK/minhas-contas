@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.nullspecterk.minhascontas"
         minSdk = 23
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.1.8"
+        versionCode = 10
+        versionName = "0.1.9"
     }
 
     signingConfigs {

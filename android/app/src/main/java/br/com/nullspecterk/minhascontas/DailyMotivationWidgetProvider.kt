@@ -328,7 +328,7 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_next_amount, palette.primary)
             views.setTextColor(R.id.widget_next_meta, palette.muted)
             views.setTextColor(R.id.widget_phrase_label, palette.accent)
-            views.setTextColor(R.id.widget_phrase, palette.ink)
+            views.setTextColor(R.id.widget_phrase, palette.phraseText)
             views.setInt(R.id.widget_divider, "setBackgroundColor", palette.line)
         }
 
@@ -351,7 +351,7 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             "noite" -> WidgetPalette(
                 R.drawable.widget_bg_noite, R.drawable.widget_panel_noite, R.drawable.widget_soft_noite,
                 color("#F6EEF4"), color("#BFAEC0"), color("#E3B6D4"), color("#F0A3B5"),
-                color("#2A1426"), color("#F1DCEB"), color("#E2D3DE"), color("#4A3A52")
+                color("#2A1426"), color("#6D455F"), color("#E2D3DE"), color("#4A3A52")
             )
             "oceano" -> WidgetPalette(
                 R.drawable.widget_bg_oceano, R.drawable.widget_panel_oceano, R.drawable.widget_soft_oceano,
@@ -376,7 +376,7 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             "grafite" -> WidgetPalette(
                 R.drawable.widget_bg_grafite, R.drawable.widget_panel_grafite, R.drawable.widget_soft_grafite,
                 color("#F1F3F5"), color("#AAB4BE"), color("#B5C4D5"), color("#75B8A5"),
-                color("#20242A"), color("#DCE5EF"), color("#D2D8DE"), color("#414A54")
+                color("#20242A"), color("#303841"), color("#D2D8DE"), color("#414A54")
             )
             else -> WidgetPalette(
                 R.drawable.widget_daily_motivation_bg, R.drawable.widget_balance_panel_bg, R.drawable.widget_date_chip_bg,

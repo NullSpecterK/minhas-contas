@@ -4,120 +4,169 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_daily_motivation_bg"
-    android:padding="14dp">
+    android:padding="17dp">
+
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:orientation="vertical">
+
+        <View
+            android:layout_width="28dp"
+            android:layout_height="3dp"
+            android:background="#8E496D" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="MINHA CONTAS"
-            android:textColor="#B9D4DF"
-            android:textSize="10sp"
+            android:layout_marginTop="9dp"
+            android:text="MINHAS CONTAS  /  RESUMO"
+            android:textColor="#8E496D"
+            android:textSize="9sp"
             android:textStyle="bold"
-            android:letterSpacing="0.08" />
+            android:letterSpacing="0.09" />
+
         <TextView
             android:id="@+id/widget_month"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Abra o app para atualizar"
-            android:textColor="#FFFFFF"
-            android:textSize="15sp"
+            android:text="Dezembro de 2026"
+            android:textColor="#30232D"
+            android:textSize="17sp"
             android:textStyle="bold"
-            android:maxLines="2"
-            android:breakStrategy="high_quality" />
+            android:maxLines="1"
+            android:ellipsize="end" />
+
         <TextView
             android:id="@+id/widget_date"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="1dp"
-            android:textColor="#D9E7EC"
-            android:textSize="10sp" />
+            android:textColor="#81737C"
+            android:textSize="10sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="11dp"
+            android:layout_marginBottom="11dp"
+            android:background="#E8DDE4" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="9dp"
             android:text="SALDO DISPONÍVEL"
-            android:textColor="#B9D4DF"
+            android:textColor="#81737C"
             android:textSize="9sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:letterSpacing="0.08" />
+
         <TextView
             android:id="@+id/widget_balance"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="3dp"
             android:text="Abra o app para atualizar"
-            android:textColor="#FFFFFF"
-            android:textSize="17sp"
+            android:textColor="#30232D"
+            android:textSize="24sp"
             android:textStyle="bold"
-            android:maxLines="2"
-            android:breakStrategy="high_quality" />
+            android:fontFamily="sans"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="11dp"
+            android:background="#E8DDE4" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
             android:text="PRÓXIMA CONTA"
-            android:textColor="#B9D4DF"
+            android:textColor="#81737C"
             android:textSize="9sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/widget_next_bill"
+            android:textStyle="bold"
+            android:letterSpacing="0.08" />
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:text="Abra o app para atualizar"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:maxLines="2"
-            android:breakStrategy="high_quality" />
+            android:layout_marginTop="5dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_next_bill"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Abra o app para atualizar"
+                android:textColor="#30232D"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:breakStrategy="high_quality" />
+
+            <TextView
+                android:id="@+id/widget_next_amount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:textColor="#5B2A4F"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/widget_next_meta"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#D9E7EC"
+            android:layout_marginTop="3dp"
+            android:textColor="#8E496D"
             android:textSize="10sp"
-            android:maxLines="2"
-            android:breakStrategy="high_quality" />
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="7dp"
-            android:background="#536E7D" />
+            android:layout_marginBottom="10dp"
+            android:background="#E8DDE4" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="FRASE DO DIA"
-            android:textColor="#B9D4DF"
+            android:text="UMA IDEIA PARA HOJE"
+            android:textColor="#81737C"
             android:textSize="9sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:letterSpacing="0.08" />
+
         <TextView
             android:id="@+id/widget_phrase"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="4dp"
             android:text="Um passo de cada vez."
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold"
+            android:textColor="#55434F"
+            android:textSize="12sp"
+            android:textStyle="italic"
             android:maxLines="3"
+            android:ellipsize="end"
             android:breakStrategy="high_quality" />
-        <TextView
-            android:id="@+id/widget_open"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="9dp"
-            android:paddingTop="7dp"
-            android:paddingBottom="7dp"
-            android:paddingStart="11dp"
-            android:paddingEnd="11dp"
-            android:background="@drawable/widget_daily_motivation_action_bg"
-            android:text="ABRIR MINHAS CONTAS  ›"
-            android:textColor="#17394F"
-            android:textSize="10sp"
-            android:textStyle="bold" />
     </LinearLayout>
 </FrameLayout>

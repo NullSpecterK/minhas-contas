@@ -241,11 +241,33 @@ class MainActivity : Activity() {
                           .form-row>*{width:100%}
                           .period .lbl{min-width:0;white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.2}
                           .period .lbl small{white-space:normal;line-height:1.2}
-                          .tx .t-name,.bill .b-info b,.cat-legend .nm,.tx .t-val,.cat-legend .vl,.budget-row .b-val,.badge,.plan .row .v,.ttable th,details.alt summary{min-width:0;max-width:100%;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;word-break:normal}
+                          .tx .t-name,.bill .b-info b,.cat-legend .nm,.badge,.ttable th,details.alt summary{min-width:0;max-width:100%;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;word-break:normal}
                           .tx{grid-template-columns:auto minmax(0,1fr) minmax(0,auto);align-items:start}
                           .tx .t-val{max-width:35vw}
                           .badge{flex-wrap:wrap}
                           .kpi{overflow:visible}
+                          .cat-legend .vl,.tx .t-val,.budget-row .b-val,.plan .row .v{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none}
+                          .money,.t-val{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none}
+                          @media(max-width:767px){
+                            .content{padding-top:max(1rem,calc(var(--mc-safe-top,0px) + .5rem))!important}
+                            .page-head,.view{scroll-margin-top:calc(var(--mc-safe-top,0px) + 1rem)}
+                          }
+                          @media(max-width:480px){
+                            .donut-wrap{grid-template-columns:minmax(0,1fr)!important;justify-items:stretch!important;align-items:start;gap:1rem;width:100%;min-width:0}
+                            .donut{position:relative;width:min(100%,190px)!important;max-width:190px;height:auto;aspect-ratio:1/1;min-width:0;margin-inline:auto}
+                            .donut>svg{display:block;width:100%!important;height:100%!important;max-width:100%;aspect-ratio:1/1}
+                            .donut .center{position:absolute;inset:0;display:grid;place-content:center;text-align:center;min-width:0;max-width:100%;padding:.25rem}
+                            .donut .center small{max-width:100%;white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.2}
+                            .donut .center b{display:block;max-width:100%;font-size:clamp(.78rem,3.6vw,.96rem);line-height:1.15;letter-spacing:-.025em;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
+                            .cat-legend{width:100%;min-width:0}
+                            .cat-legend li{grid-template-columns:auto minmax(0,1fr) max-content;align-items:center}
+                            .cat-legend .nm{min-width:0;white-space:normal!important;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+                            .cat-legend .vl{max-width:100%;font-size:clamp(.76rem,3.8vw,.9rem)}
+                            .cat-legend .vl small{display:inline-block;white-space:nowrap!important;margin-left:.25rem}
+                            .calc-lines li{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.5rem;align-items:start}
+                            .calc-lines li b{white-space:nowrap;max-width:100%;overflow-wrap:normal}
+                            .note,.note b{overflow-wrap:normal;word-break:normal}
+                          }
 
                           @media(max-width:480px){
                             .topbar{flex-wrap:wrap;row-gap:.45rem;align-items:center}
@@ -339,6 +361,82 @@ class MainActivity : Activity() {
                     })();
                 """.trimIndent()
                 view.evaluateJavascript(bridgeScript, null)
+                val widgetSyncScript = """
+                    (function() {
+                      if (window.__mcNativeWidgetSyncInstalled) return;
+                      window.__mcNativeWidgetSyncInstalled = true;
+                      var timer = 0;
+                      function pad(value) { return String(value).padStart(2, '0'); }
+                      function syncWidget() {
+                        try {
+                          var data = JSON.parse(localStorage.getItem('contas') || '{}');
+                          var today = new Date();
+                          var monthKey = today.getFullYear() + '-' + pad(today.getMonth() + 1);
+                          var month = data[monthKey] || {};
+                          var incomes = Array.isArray(month.i) ? month.i : [];
+                          var bills = Array.isArray(month.b) ? month.b : [];
+                          var purchases = Array.isArray(month.c) ? month.c : [];
+                          var invoicePayments = Array.isArray(month.ppay) ? month.ppay : [];
+                          var hasData = incomes.length > 0 || bills.length > 0 || purchases.length > 0 ||
+                            invoicePayments.length > 0 || month.picpayFatura !== undefined ||
+                            month.saldoContaAtual !== undefined;
+                          var pendingBills = bills.filter(function(bill) {
+                            return bill && !bill.p && !bill.r &&
+                              Number.isFinite(Number(bill.v)) && Number(bill.v) >= 0;
+                          }).map(function(bill) {
+                            return {
+                              name: String(bill.n || 'Conta').slice(0, 60),
+                              amount: Number(bill.v) || 0,
+                              day: Math.max(0, Math.min(31, Number(bill.d) || 0))
+                            };
+                          }).sort(function(a, b) {
+                            return (a.day || 32) - (b.day || 32) || a.name.localeCompare(b.name, 'pt-BR');
+                          }).slice(0, 30);
+                          var money = new Intl.NumberFormat('pt-BR', {
+                            style: 'currency', currency: 'BRL'
+                          });
+                          var fallback = 'Abra o app para atualizar';
+                          var balance = month.saldoContaAtual === undefined || month.saldoContaAtual === null ||
+                            month.saldoContaAtual === '' ? fallback :
+                            money.format(Math.max(0, Number(month.saldoContaAtual) || 0));
+                          var monthLabel = new Intl.DateTimeFormat('pt-BR', {
+                            month: 'long', year: 'numeric'
+                          }).format(today).replace(/^./, function(ch) { return ch.toLocaleUpperCase('pt-BR'); });
+                          var nextBillText = pendingBills.length ? pendingBills[0].name + ' · ' +
+                            money.format(pendingBills[0].amount) : (hasData ? 'Nenhuma conta pendente' : fallback);
+                          var nextBillMeta = pendingBills.length && pendingBills[0].day ?
+                            'Vencimento: ' + pad(pendingBills[0].day) + '/' + monthKey.slice(5) : '';
+                          window.NativeWidgetBridge.updateWidgetData(JSON.stringify({
+                            monthKey: monthKey,
+                            deviceMonthKey: monthKey,
+                            syncDateKey: monthKey + '-' + pad(today.getDate()),
+                            monthLabel: monthLabel,
+                            balanceText: balance,
+                            nextBillText: nextBillText,
+                            nextBillMeta: nextBillMeta,
+                            pendingBills: pendingBills,
+                            dataAvailable: hasData
+                          }));
+                        } catch (_) {
+                          /* O widget não deve interromper o carregamento do painel. */
+                        }
+                      }
+                      function scheduleSync() {
+                        window.clearTimeout(timer);
+                        timer = window.setTimeout(syncWidget, 650);
+                      }
+                      syncWidget();
+                      window.setTimeout(syncWidget, 1400);
+                      ['click', 'change', 'submit'].forEach(function(eventName) {
+                        document.addEventListener(eventName, scheduleSync, true);
+                      });
+                      window.addEventListener('focus', scheduleSync);
+                      document.addEventListener('visibilitychange', function() {
+                        if (document.visibilityState === 'visible') scheduleSync();
+                      });
+                    })();
+                """.trimIndent()
+                view.evaluateJavascript(widgetSyncScript, null)
             }
         }
         setContentView(webView)

@@ -1,5 +1,5 @@
 /**
- * Minha Contas v0.1.4-corrigida — baseada no projeto enviado pela Adriana
+ * Minha Contas v0.1.5 — mantém a base corrigida da versão Android anterior
  * (MinhaContas-projeto-completo-antigo.zip, MainActivity da Arena v0.1.4).
  *
  * O QUE FOI CORRIGIDO AQUI (em relação a essa base):
@@ -45,6 +45,7 @@ import android.view.WindowInsets
 import android.webkit.ValueCallback
 import android.widget.Toast
 import java.io.OutputStream
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -87,6 +88,53 @@ class MainActivity : Activity() {
         }
     }
 
+
+    inner class NativeWidgetBridge {
+        @JavascriptInterface
+        fun updateWidgetData(payload: String) {
+            if (payload.length > 8000) return
+            try {
+                val incoming = JSONObject(payload)
+                val monthKey = incoming.optString("monthKey", "")
+                if (!Regex("^\\d{4}-(0[1-9]|1[0-2])$").matches(monthKey)) return
+                val syncDateKey = incoming.optString("syncDateKey", "")
+                if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(syncDateKey)) return
+                val deviceMonthKey = incoming.optString("deviceMonthKey", "")
+                if (!Regex("^\\d{4}-(0[1-9]|1[0-2])$").matches(deviceMonthKey)) return
+                val incomingBills = incoming.optJSONArray("pendingBills") ?: org.json.JSONArray()
+                val safeBills = org.json.JSONArray()
+                for (index in 0 until minOf(incomingBills.length(), 30)) {
+                    val bill = incomingBills.optJSONObject(index) ?: continue
+                    val name = bill.optString("name", "Conta").take(60)
+                    val amount = bill.optDouble("amount", Double.NaN)
+                    val day = bill.optInt("day", 0)
+                    if (name.isBlank() || !amount.isFinite() || amount < 0 || day !in 0..31) continue
+                    safeBills.put(JSONObject().apply {
+                        put("name", name)
+                        put("amount", amount)
+                        put("day", day)
+                    })
+                }
+                val safe = JSONObject().apply {
+                    put("monthKey", monthKey)
+                    put("deviceMonthKey", deviceMonthKey)
+                    put("syncDateKey", syncDateKey)
+                    put("monthLabel", incoming.optString("monthLabel", "").take(48))
+                    put("balanceText", incoming.optString("balanceText", "Abra o app para atualizar").take(64))
+                    put("nextBillText", incoming.optString("nextBillText", "Abra o app para atualizar").take(100))
+                    put("nextBillMeta", incoming.optString("nextBillMeta", "").take(64))
+                    put("pendingBills", safeBills)
+                    put("dataAvailable", incoming.optBoolean("dataAvailable", false))
+                }
+                getSharedPreferences(DailyMotivationWidgetProvider.PREFS_NAME, MODE_PRIVATE)
+                    .edit().putString(DailyMotivationWidgetProvider.PREFS_SUMMARY, safe.toString()).apply()
+                runOnUiThread { DailyMotivationWidgetProvider.updateAll(this@MainActivity) }
+            } catch (_: Exception) {
+                // A integração do widget nunca altera o armazenamento financeiro do site.
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         webView = WebView(this)
@@ -124,6 +172,7 @@ class MainActivity : Activity() {
         webView.isHorizontalScrollBarEnabled = false
         webView.isVerticalScrollBarEnabled = false
         webView.addJavascriptInterface(NativeDownloads(), "NativeDownloads")
+        webView.addJavascriptInterface(NativeWidgetBridge(), "NativeWidgetBridge")
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 view: WebView?,
@@ -184,7 +233,53 @@ class MainActivity : Activity() {
                           .kpi.feature{background:var(--pri)!important;color:var(--on)!important;border-color:var(--pri2)!important}.kpi.feature *{color:var(--on)!important}
                           .btn{min-height:48px;border-radius:8px!important;border:1px solid var(--line)!important;background:var(--surface)!important;color:var(--ink)!important;font-family:system-ui,-apple-system,Segoe UI,sans-serif!important;font-weight:650}
                           .btn.cta,.btn.primary{background:var(--pri)!important;color:var(--on)!important;border-color:var(--pri)!important}
-                          input,select,textarea,button{min-height:48px;max-width:100%;font-family:system-ui,-apple-system,Segoe UI,sans-serif!important}
+                          input,select,textarea,button{min-height:48px;max-width:100%;min-width:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif!important;box-sizing:border-box}
+                          .btn,button:not(.icon-btn):not(.fab){height:auto;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.25;max-width:100%;min-width:0}
+                          label,.hint,.step p,.card p,.page-head p,.stat span,.cc-foot span,.t-name,.t-meta{min-width:0;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+                          .form-row,.form-row>* , .step>div,.card,.card-h,.page-head,.grid,.stack,.content,.view{min-width:0;max-width:100%}
+                          .form-row{grid-template-columns:minmax(0,1fr)}
+                          .form-row>*{width:100%}
+                          .period .lbl{min-width:0;white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.2}
+                          .period .lbl small{white-space:normal;line-height:1.2}
+                          .tx .t-name,.bill .b-info b,.cat-legend .nm,.badge,.ttable th,details.alt summary{min-width:0;max-width:100%;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;word-break:normal}
+                          .tx{grid-template-columns:auto minmax(0,1fr) minmax(0,auto);align-items:start}
+                          .tx .t-val{max-width:35vw}
+                          .badge{flex-wrap:wrap}
+                          .kpi{overflow:visible}
+                          .cat-legend .vl,.tx .t-val,.budget-row .b-val,.plan .row .v{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none}
+                          .money,.t-val{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none}
+                          @media(max-width:767px){
+                            .content{padding-top:max(1rem,calc(var(--mc-safe-top,0px) + .5rem))!important}
+                            .page-head,.view{scroll-margin-top:calc(var(--mc-safe-top,0px) + 1rem)}
+                          }
+                          @media(max-width:480px){
+                            .donut-wrap{grid-template-columns:minmax(0,1fr)!important;justify-items:stretch!important;align-items:start;gap:1rem;width:100%;min-width:0}
+                            .donut{position:relative;width:min(100%,190px)!important;max-width:190px;height:auto;aspect-ratio:1/1;min-width:0;margin-inline:auto}
+                            .donut>svg{display:block;width:100%!important;height:100%!important;max-width:100%;aspect-ratio:1/1}
+                            .donut .center{position:absolute;inset:0;display:grid;place-content:center;text-align:center;min-width:0;max-width:100%;padding:.25rem}
+                            .donut .center small{max-width:100%;white-space:normal;overflow-wrap:normal;word-break:normal;line-height:1.2}
+                            .donut .center b{display:block;max-width:100%;font-size:clamp(.78rem,3.6vw,.96rem);line-height:1.15;letter-spacing:-.025em;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
+                            .cat-legend{width:100%;min-width:0}
+                            .cat-legend li{grid-template-columns:auto minmax(0,1fr) max-content;align-items:center}
+                            .cat-legend .nm{min-width:0;white-space:normal!important;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+                            .cat-legend .vl{max-width:100%;font-size:clamp(.76rem,3.8vw,.9rem)}
+                            .cat-legend .vl small{display:inline-block;white-space:nowrap!important;margin-left:.25rem}
+                            .calc-lines li{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.5rem;align-items:start}
+                            .calc-lines li b{white-space:nowrap;max-width:100%;overflow-wrap:normal}
+                            .note,.note b{overflow-wrap:normal;word-break:normal}
+                          }
+
+                          @media(max-width:480px){
+                            .topbar{flex-wrap:wrap;row-gap:.45rem;align-items:center}
+                            .period{flex:1 1 12rem;min-width:0;max-width:none}
+                            .period .lbl{flex:1 1 auto;min-width:0}
+                            #btn-today{margin-left:0;white-space:normal;height:auto}
+                            .card-h{flex-wrap:wrap}
+                            .step{grid-template-columns:2rem minmax(0,1fr);gap:.65rem;padding:.8rem}
+                            .stat-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
+                            .choice-row{grid-template-columns:minmax(0,1fr)}
+                          }
+                          @media(max-width:360px){.content{padding-left:.75rem;padding-right:.75rem}.card{padding:.9rem}.toolbar{grid-template-columns:minmax(0,1fr)}.toolbar .search{grid-column:auto}.stat-grid{grid-template-columns:minmax(0,1fr)}}
                           .num,.val,.money,.amount,.c-val{font-family:system-ui,-apple-system,Segoe UI,sans-serif!important;font-variant-numeric:tabular-nums}.r,.c-val,.amount{text-align:right}
                           html, body { width:100% !important; max-width:100% !important; overflow-x:hidden !important; overscroll-behavior-x:none !important; touch-action:pan-y !important; }
                           @media(max-width:767px){ .topbar{padding-top:max(16px,env(safe-area-inset-top,0px),calc(var(--mc-safe-top,0px) + 12px)) !important;} .period{min-height:48px;} .bottom-nav{padding-bottom:max(12px,env(safe-area-inset-bottom,0px),var(--mc-safe-bottom,0px)) !important;} .content{padding-bottom:calc(8.5rem + max(12px,env(safe-area-inset-bottom,0px),var(--mc-safe-bottom,0px))) !important;} .btn,button,input,select{min-height:48px;} }
@@ -196,9 +291,269 @@ class MainActivity : Activity() {
                           .period, .topbar, .bottom-nav, .page-head { min-width:0 !important; max-width:100vw !important; }
                           .luna-root, .luna-panel, .luna-messages, .luna-form { overflow-x:hidden !important; min-width:0 !important; max-width:100% !important; }
                           .card, .kpi, .tx, .page-head, .luna-messages { overflow-wrap:anywhere; }
+                          @media(max-width:480px){
+                            /* Resumo em coluna única, com largura e respiro consistentes. */
+                            .g-kpi{grid-template-columns:minmax(0,1fr)!important;gap:.9rem!important}
+                            .g-kpi>.kpi{
+                              width:100%;min-width:0;min-height:0;
+                              padding:1.1rem 1.2rem;gap:.55rem;overflow:visible;
+                            }
+                            .g-kpi .kpi .top{
+                              display:flex;align-items:center;justify-content:space-between;
+                              gap:.65rem;flex-wrap:nowrap;
+                            }
+                            .g-kpi .kpi .top .kicker{
+                              display:inline-flex;align-items:center;gap:.35rem;
+                              min-width:0;max-width:100%;flex:1 1 auto;
+                              white-space:nowrap!important;overflow-wrap:normal!important;
+                              word-break:normal!important;hyphens:none;
+                              font-size:clamp(.72rem,3.6vw,.82rem);letter-spacing:.07em;
+                            }
+                            .g-kpi .kpi .top .ico{flex:0 0 2rem;width:2rem;height:2rem}
+                            .g-kpi .kpi .top .kicker .help{flex:0 0 auto}
+                            .g-kpi .kpi .val.money{
+                              display:block;width:100%;min-width:0;max-width:100%;
+                              white-space:nowrap!important;overflow-wrap:normal!important;
+                              word-break:normal!important;hyphens:none;
+                              overflow:visible!important;text-overflow:clip!important;
+                              font-size:clamp(.9rem,4.6vw,1.25rem);
+                              letter-spacing:-.035em;line-height:1.2;
+                            }
+                            .g-kpi .kpi .sub{
+                              max-width:100%;font-size:.8rem;line-height:1.4;
+                              overflow-wrap:normal;word-break:normal;hyphens:none;
+                            }
+                          }
+
+/* Fix final do total do gráfico e do texto de previsão em telas estreitas.
+   O total sai da posição absoluta e passa para o fluxo normal do documento. */
+@media (max-width:767px) {
+ #ov-forecast,#ov-categories { min-width:0!important; width:100%; max-width:100%; }
+ #ov-forecast .note {
+  position:static!important; display:block!important;
+  width:100%!important; max-width:100%!important; height:auto!important;
+  line-height:1.5!important; white-space:normal!important;
+  overflow:visible!important; overflow-wrap:break-word!important;
+  word-break:normal!important; writing-mode:horizontal-tb!important;
+  text-orientation:mixed!important; hyphens:none!important;
+ }
+ #ov-forecast .note b {
+  display:inline!important; position:static!important;
+  white-space:normal!important; overflow-wrap:break-word!important;
+  word-break:normal!important; writing-mode:horizontal-tb!important;
+ }
+ #ov-forecast .calc-lines li {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) max-content!important;
+  align-items:start!important; gap:.5rem!important; min-width:0!important;
+ }
+ #ov-forecast .calc-lines li span {
+  min-width:0!important; white-space:normal!important;
+  overflow-wrap:break-word!important; word-break:normal!important;
+ }
+ #ov-forecast .calc-lines li b {
+  display:block!important; width:max-content!important; max-width:100%!important;
+  white-space:nowrap!important; overflow-wrap:normal!important;
+  word-break:keep-all!important; writing-mode:horizontal-tb!important;
+ }
+ #ov-categories .donut-wrap {
+  display:flex!important; flex-direction:column!important;
+  align-items:stretch!important; justify-content:flex-start!important;
+  gap:1rem!important; width:100%!important; min-width:0!important;
+ }
+ #ov-categories .donut {
+  position:static!important; display:flex!important;
+  flex:0 0 auto!important; flex-direction:column!important;
+  align-items:center!important; justify-content:flex-start!important;
+  width:100%!important; max-width:100%!important; min-width:0!important;
+  height:auto!important; min-height:0!important; aspect-ratio:auto!important;
+  margin:0!important; padding:0!important; overflow:visible!important;
+ }
+ #ov-categories .donut>svg {
+  position:static!important; inset:auto!important; flex:0 0 164px!important;
+  display:block!important; width:164px!important; height:164px!important;
+  max-width:100%!important; aspect-ratio:1/1!important;
+  margin:0 auto!important; transform:rotate(-90deg)!important;
+ }
+ #ov-categories .donut .center {
+  position:static!important; inset:auto!important; transform:none!important;
+  display:flex!important; flex-direction:column!important;
+  align-items:center!important; justify-content:center!important;
+  width:100%!important; max-width:100%!important; height:auto!important;
+  min-width:0!important; margin:.45rem 0 0!important;
+  padding:0!important; overflow:visible!important; text-align:center!important;
+ }
+ #ov-categories .donut .center small {
+  display:block!important; width:100%!important; max-width:100%!important;
+  white-space:normal!important; overflow-wrap:normal!important;
+  word-break:normal!important; writing-mode:horizontal-tb!important;
+  line-height:1.25!important;
+ }
+ #ov-categories .donut .center b.money {
+  display:block!important; position:static!important;
+  width:max-content!important; max-width:100%!important;
+  height:auto!important; margin:0 auto!important;
+  font-size:clamp(1rem,4.3vw,1.15rem)!important;
+  line-height:1.25!important; letter-spacing:normal!important;
+  text-align:center!important; white-space:nowrap!important;
+  overflow:visible!important; text-overflow:clip!important;
+  overflow-wrap:normal!important; word-break:keep-all!important;
+  writing-mode:horizontal-tb!important; text-orientation:mixed!important;
+ }
+ #ov-categories .cat-legend {
+  display:grid!important; grid-template-columns:minmax(0,1fr)!important;
+  width:100%!important; max-width:100%!important; min-width:0!important;
+  margin:0!important; padding:0!important;
+ }
+ #ov-categories .cat-legend li {
+  display:grid!important;
+  grid-template-columns:.75rem minmax(0,1fr) max-content!important;
+  align-items:center!important; gap:.45rem!important;
+  width:100%!important; min-width:0!important; max-width:100%!important;
+ }
+ #ov-categories .cat-legend .sw { flex:none!important; }
+ #ov-categories .cat-legend .nm {
+  display:flex!important; min-width:0!important; max-width:100%!important;
+  white-space:normal!important; overflow:visible!important;
+  text-overflow:clip!important; overflow-wrap:anywhere!important;
+  word-break:normal!important; writing-mode:horizontal-tb!important;
+ }
+ #ov-categories .cat-legend .vl {
+  display:block!important; justify-self:end!important;
+  width:max-content!important; min-width:0!important; max-width:100%!important;
+  margin:0!important; text-align:right!important;
+  font-size:clamp(.74rem,3.5vw,.88rem)!important;
+  line-height:1.25!important; white-space:nowrap!important;
+  overflow:visible!important; overflow-wrap:normal!important;
+  word-break:keep-all!important; writing-mode:horizontal-tb!important;
+ }
+ #ov-categories .cat-legend .vl small {
+  display:inline!important; margin-left:.2rem!important;
+  white-space:nowrap!important; font-size:.88em!important;
+ }
+}
+@media (max-width:360px) {
+ #ov-categories .donut>svg { width:148px!important; height:148px!important; flex-basis:148px!important; }
+ #ov-categories .cat-legend li { gap:.3rem!important; }
+ #ov-categories .cat-legend .vl { font-size:.72rem!important; }
+}
                         `;
                         document.head.appendChild(style);
                       }
+                      if (!document.getElementById('mc-final-layout-fix')) {
+                        var fit = document.createElement('style');
+                        fit.id = 'mc-final-layout-fix';
+                        fit.textContent = `
+                          @media(max-width:767px) {
+                            html,body{overflow-x:clip!important}
+                            .topbar{position:sticky!important;top:0!important;z-index:100!important;background:var(--bg)!important}
+                            .main-col{min-height:100dvh}
+                            .content{padding-top:1rem!important;scroll-padding-top:calc(var(--mc-safe-top,0px) + 4.5rem)}
+                            .view{scroll-margin-top:calc(var(--mc-safe-top,0px) + 4.5rem)}
+                            .g-main{grid-template-columns:minmax(0,1fr)!important}
+                            .forecast,.forecast .note,.card-h,.g-main>.card{min-width:0;max-width:100%}
+                            .forecast .note{line-height:1.5;overflow-wrap:normal;word-break:normal;hyphens:auto}
+                            .calc-lines li{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.5rem;align-items:start}
+                            .calc-lines li b{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+                            .donut-wrap{display:grid;grid-template-columns:minmax(0,1fr)!important;justify-items:stretch;align-items:start;gap:1rem;width:100%;min-width:0}
+                            .donut{position:relative;display:block;flex:none;width:min(100%,180px)!important;max-width:180px;height:auto;aspect-ratio:1/1;min-width:0;margin:0 auto}
+                            .donut>svg{display:block;width:100%!important;height:100%!important;max-width:100%;aspect-ratio:1/1}
+                            .donut .center{position:absolute;inset:0;width:100%;height:100%;display:grid;place-content:center;text-align:center;min-width:0;max-width:100%;padding:.25rem}
+                            .donut .center b{display:block;max-width:100%;font-size:clamp(.78rem,3.6vw,.96rem);line-height:1.15;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
+                            .cat-legend{width:100%;min-width:0}
+                            .cat-legend li{grid-template-columns:auto minmax(0,1fr) max-content;gap:.45rem;min-width:0}
+                            .cat-legend .nm{min-width:0;white-space:normal!important;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+                            .cat-legend .vl{min-width:max-content;max-width:none;text-align:right;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none;font-size:clamp(.74rem,3.5vw,.88rem)}
+                            .cat-legend .vl small{display:inline-block;white-space:nowrap!important;margin-left:.2rem}
+                            .theme-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+                            .theme-opt{min-width:0;max-width:100%;overflow-wrap:normal;word-break:normal}
+                            .kicker{line-height:1.4;overflow:visible}
+                          }
+                          @media(max-width:360px){.cat-legend .vl{font-size:.72rem}.donut{width:min(100%,164px)!important;max-width:164px}}
+                        `;
+                        document.head.appendChild(fit);
+                      }
+
+                      function installNativeWidgetSync() {
+                        if (!window.NativeWidgetBridge || typeof window.NativeWidgetBridge.updateWidgetData !== 'function') return;
+                        if (window.__mcNativeWidgetSyncInstalled) return;
+                        window.__mcNativeWidgetSyncInstalled = true;
+                        var timer = 0;
+                        function schedule() {
+                          if (timer) clearTimeout(timer);
+                          timer = setTimeout(sync, 220);
+                        }
+                        function sync() {
+                          try {
+                            var today = new Date();
+                            var y = today.getFullYear();
+                            var m = String(today.getMonth() + 1).padStart(2, '0');
+                            var d = String(today.getDate()).padStart(2, '0');
+                            var todayKey = y + '-' + m + '-' + d;
+                            var deviceMonthKey = y + '-' + m;
+                            var selectedMonth = deviceMonthKey;
+                            try {
+                              if (typeof cur !== 'undefined' && cur instanceof Date && typeof key === 'function') selectedMonth = key(cur);
+                            } catch (_) {}
+                            var stored = {};
+                            try { stored = JSON.parse(localStorage.getItem('contas') || '{}') || {}; } catch (_) {}
+                            try { if (typeof D !== 'undefined' && D && typeof D === 'object') stored = D; } catch (_) {}
+                            var month = stored[selectedMonth] && typeof stored[selectedMonth] === 'object' ? stored[selectedMonth] : {};
+                            var hasData = Object.keys(month).length > 0;
+                            var balanceText = 'Abra o app para atualizar';
+                            if (month.saldoContaAtual !== undefined && month.saldoContaAtual !== null && month.saldoContaAtual !== '') {
+                              var balance = Number(month.saldoContaAtual);
+                              if (Number.isFinite(balance) && balance >= 0) balanceText = balance.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+                            }
+                            var monthLabel = new Date(Number(selectedMonth.slice(0,4)), Number(selectedMonth.slice(5,7)) - 1, 1)
+                              .toLocaleDateString('pt-BR', {month:'long', year:'numeric'});
+                            try { if (typeof MNc === 'function') monthLabel = MNc(selectedMonth); } catch (_) {}
+                            var pending = Array.isArray(month.b) ? month.b.filter(function(item) {
+                              return item && !item.p && !item.r && Number.isFinite(Number(item.v)) && Number(item.v) >= 0;
+                            }).map(function(item) {
+                              var day = Number(item.d) || 0;
+                              return {name:String(item.n || 'Conta').slice(0,60), amount:Number(item.v) || 0, day:Math.max(0,Math.min(31,day))};
+                            }).sort(function(a,b) {
+                              return (a.day || 32) - (b.day || 32) || a.name.localeCompare(b.name,'pt-BR');
+                            }).slice(0,30) : [];
+                            var nextText = hasData ? (pending.length ? pending[0].name : 'Nenhuma conta pendente') : 'Abra o app para atualizar';
+                            var nextMeta = pending.length && pending[0].day ? 'Vencimento: ' + String(pending[0].day).padStart(2,'0') + '/' + selectedMonth.slice(5) : '';
+                            window.NativeWidgetBridge.updateWidgetData(JSON.stringify({
+                              monthKey:selectedMonth,
+                              deviceMonthKey:deviceMonthKey,
+                              syncDateKey:todayKey,
+                              monthLabel:monthLabel,
+                              balanceText:balanceText,
+                              nextBillText:nextText,
+                              nextBillMeta:nextMeta,
+                              pendingBills:pending,
+                              dataAvailable:hasData
+                            }));
+                          } catch (_) {}
+                        }
+                        try {
+                          var originalSetItem = Storage.prototype.setItem;
+                          if (!Storage.prototype.__mcWidgetPatched) {
+                            Storage.prototype.setItem = function(name, value) {
+                              var result = originalSetItem.apply(this, arguments);
+                              if (name === 'contas') schedule();
+                              return result;
+                            };
+                            Storage.prototype.__mcWidgetPatched = true;
+                          }
+                        } catch (_) {}
+                        var monthNode = document.getElementById('mes');
+                        if (monthNode && typeof MutationObserver !== 'undefined') {
+                          new MutationObserver(schedule).observe(monthNode, {childList:true,characterData:true,subtree:true});
+                        }
+                        document.addEventListener('visibilitychange', function() {
+                          if (document.visibilityState === 'visible') schedule();
+                        });
+                        window.addEventListener('focus', schedule);
+                        schedule();
+                      }
+                      installNativeWidgetSync();
+
                       try {
                         if (typeof THEMES !== 'undefined' && typeof syncPrefs === 'function') {
                           var extras = {
@@ -233,6 +588,82 @@ class MainActivity : Activity() {
                     })();
                 """.trimIndent()
                 view.evaluateJavascript(bridgeScript, null)
+                val widgetSyncScript = """
+                    (function() {
+                      if (window.__mcNativeWidgetSyncInstalled) return;
+                      window.__mcNativeWidgetSyncInstalled = true;
+                      var timer = 0;
+                      function pad(value) { return String(value).padStart(2, '0'); }
+                      function syncWidget() {
+                        try {
+                          var data = JSON.parse(localStorage.getItem('contas') || '{}');
+                          var today = new Date();
+                          var monthKey = today.getFullYear() + '-' + pad(today.getMonth() + 1);
+                          var month = data[monthKey] || {};
+                          var incomes = Array.isArray(month.i) ? month.i : [];
+                          var bills = Array.isArray(month.b) ? month.b : [];
+                          var purchases = Array.isArray(month.c) ? month.c : [];
+                          var invoicePayments = Array.isArray(month.ppay) ? month.ppay : [];
+                          var hasData = incomes.length > 0 || bills.length > 0 || purchases.length > 0 ||
+                            invoicePayments.length > 0 || month.picpayFatura !== undefined ||
+                            month.saldoContaAtual !== undefined;
+                          var pendingBills = bills.filter(function(bill) {
+                            return bill && !bill.p && !bill.r &&
+                              Number.isFinite(Number(bill.v)) && Number(bill.v) >= 0;
+                          }).map(function(bill) {
+                            return {
+                              name: String(bill.n || 'Conta').slice(0, 60),
+                              amount: Number(bill.v) || 0,
+                              day: Math.max(0, Math.min(31, Number(bill.d) || 0))
+                            };
+                          }).sort(function(a, b) {
+                            return (a.day || 32) - (b.day || 32) || a.name.localeCompare(b.name, 'pt-BR');
+                          }).slice(0, 30);
+                          var money = new Intl.NumberFormat('pt-BR', {
+                            style: 'currency', currency: 'BRL'
+                          });
+                          var fallback = 'Abra o app para atualizar';
+                          var balance = month.saldoContaAtual === undefined || month.saldoContaAtual === null ||
+                            month.saldoContaAtual === '' ? fallback :
+                            money.format(Math.max(0, Number(month.saldoContaAtual) || 0));
+                          var monthLabel = new Intl.DateTimeFormat('pt-BR', {
+                            month: 'long', year: 'numeric'
+                          }).format(today).replace(/^./, function(ch) { return ch.toLocaleUpperCase('pt-BR'); });
+                          var nextBillText = pendingBills.length ? pendingBills[0].name + ' · ' +
+                            money.format(pendingBills[0].amount) : (hasData ? 'Nenhuma conta pendente' : fallback);
+                          var nextBillMeta = pendingBills.length && pendingBills[0].day ?
+                            'Vencimento: ' + pad(pendingBills[0].day) + '/' + monthKey.slice(5) : '';
+                          window.NativeWidgetBridge.updateWidgetData(JSON.stringify({
+                            monthKey: monthKey,
+                            deviceMonthKey: monthKey,
+                            syncDateKey: monthKey + '-' + pad(today.getDate()),
+                            monthLabel: monthLabel,
+                            balanceText: balance,
+                            nextBillText: nextBillText,
+                            nextBillMeta: nextBillMeta,
+                            pendingBills: pendingBills,
+                            dataAvailable: hasData
+                          }));
+                        } catch (_) {
+                          /* O widget não deve interromper o carregamento do painel. */
+                        }
+                      }
+                      function scheduleSync() {
+                        window.clearTimeout(timer);
+                        timer = window.setTimeout(syncWidget, 650);
+                      }
+                      syncWidget();
+                      window.setTimeout(syncWidget, 1400);
+                      ['click', 'change', 'submit'].forEach(function(eventName) {
+                        document.addEventListener(eventName, scheduleSync, true);
+                      });
+                      window.addEventListener('focus', scheduleSync);
+                      document.addEventListener('visibilitychange', function() {
+                        if (document.visibilityState === 'visible') scheduleSync();
+                      });
+                    })();
+                """.trimIndent()
+                view.evaluateJavascript(widgetSyncScript, null)
             }
         }
         setContentView(webView)

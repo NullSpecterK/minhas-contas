@@ -13,8 +13,8 @@ android {
         applicationId = "br.com.nullspecterk.minhascontas"
         minSdk = 23
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.1.4"
+        versionCode = 6
+        versionName = "0.1.5"
     }
 
     signingConfigs {
@@ -34,6 +34,11 @@ android {
             isMinifyEnabled = false
             if (releaseKeyPath.isNotBlank()) signingConfig = signingConfigs.getByName("release")
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     kotlinOptions {

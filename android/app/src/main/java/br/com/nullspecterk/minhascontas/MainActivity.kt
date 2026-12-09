@@ -269,6 +269,19 @@ class MainActivity : Activity() {
                           .period, .topbar, .bottom-nav, .page-head { min-width:0 !important; max-width:100vw !important; }
                           .luna-root, .luna-panel, .luna-messages, .luna-form { overflow-x:hidden !important; min-width:0 !important; max-width:100% !important; }
                           .card, .kpi, .tx, .page-head, .luna-messages { overflow-wrap:anywhere; }
+                          @media(max-width:480px){
+                            .g-kpi .kpi .top .kicker{
+                              min-width:0;max-width:100%;flex:1 1 auto;
+                              white-space:normal;overflow-wrap:normal!important;word-break:normal!important;hyphens:none;
+                              font-size:clamp(.65rem,3.2vw,.72rem);
+                            }
+                            .g-kpi .kpi .val.money{
+                              display:block;min-width:0;max-width:100%;
+                              white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none;
+                              font-size:clamp(.76rem,3.9vw,1.12rem);
+                              letter-spacing:-.04em;line-height:1.2;
+                            }
+                          }
                         `;
                         document.head.appendChild(style);
                       }

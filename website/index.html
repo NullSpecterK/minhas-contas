@@ -679,6 +679,18 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.45rem;min-width:0}
  .tx .t-val{max-width:35vw}
  .badge{flex-wrap:wrap}
  .kpi{overflow:visible}
+ /* Mantém os títulos legíveis e os valores monetários em uma única linha. */
+ .g-kpi .kpi .top .kicker{
+   min-width:0;max-width:100%;flex:1 1 auto;
+   white-space:normal;overflow-wrap:normal!important;word-break:normal!important;hyphens:none;
+   font-size:clamp(.65rem,3.2vw,.72rem);
+ }
+ .g-kpi .kpi .val.money{
+   display:block;min-width:0;max-width:100%;
+   white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none;
+   font-size:clamp(.76rem,3.9vw,1.12rem);
+   letter-spacing:-.04em;line-height:1.2;
+ }
 
 }
 @media (max-width:360px){

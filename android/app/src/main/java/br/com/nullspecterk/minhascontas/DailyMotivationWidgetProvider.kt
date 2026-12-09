@@ -97,14 +97,10 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             views.setTextViewTextSize(R.id.widget_balance, TypedValue.COMPLEX_UNIT_SP, balanceTextSize)
             views.setTextViewText(R.id.widget_next_bill, nextBillInfo.name.ifBlank { FALLBACK })
             views.setTextViewText(R.id.widget_next_amount, nextBillInfo.amount)
-            views.setTextViewText(R.id.widget_next_day, nextBillInfo.day)
-            views.setTextViewText(R.id.widget_next_month, nextBillInfo.month)
-            views.setTextViewText(R.id.widget_next_meta, nextBillInfo.status)
+            views.setTextViewText(R.id.widget_next_meta, nextBillInfo.meta)
             views.setTextViewText(R.id.widget_phrase, phrase)
-            val hasNextBillDate = nextBillInfo.day.isNotBlank()
-            views.setViewVisibility(R.id.widget_next_date_box, if (hasNextBillDate) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.widget_next_amount, if (nextBillInfo.amount.isBlank()) View.GONE else View.VISIBLE)
-            views.setViewVisibility(R.id.widget_next_meta, if (nextBillInfo.status.isBlank()) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.widget_next_meta, if (nextBillInfo.meta.isBlank()) View.GONE else View.VISIBLE)
 
             val openIntent = Intent(context, MainActivity::class.java)
             val openPendingIntent = PendingIntent.getActivity(
@@ -119,14 +115,14 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
         private data class NextBillInfo(
             val name: String,
             val amount: String = "",
-            val day: String = "",
-            val month: String = "",
-            val status: String = ""
+            val meta: String = ""
         )
 
         private fun nextBill(summary: JSONObject?, todayDay: Int, monthKey: String): NextBillInfo {
             val billsJson = summary?.optJSONArray("pendingBills") ?: return NextBillInfo(
-                summary?.optString("nextBillText", FALLBACK) ?: FALLBACK
+                summary?.optString("nextBillText", FALLBACK) ?: FALLBACK,
+                "",
+                summary?.optString("nextBillMeta", "") ?: ""
             )
             val bills = mutableListOf<PendingBill>()
             for (index in 0 until billsJson.length()) {
@@ -155,14 +151,12 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             }.time
             val monthShort = SimpleDateFormat("MMM", Locale("pt", "BR"))
                 .format(monthDate).replace(".", "").uppercase(Locale("pt", "BR"))
-            val dueDay = if (next.day == 0) "—" else String.format(Locale.US, "%02d", next.day)
-            val monthBadge = if (next.day == 0) "" else monthShort
-            val status = when {
-                overdue != null -> "Vencida"
+            val meta = when {
                 next.day == 0 -> "Vencimento não informado"
-                else -> "Próximo vencimento"
+                overdue != null -> String.format(Locale("pt", "BR"), "Vencida · venceu dia %02d/%s", next.day, monthShort)
+                else -> String.format(Locale("pt", "BR"), "Vence dia %02d/%s", next.day, monthShort)
             }
-            return NextBillInfo(next.name, money, dueDay, monthBadge, status)
+            return NextBillInfo(next.name, money, meta)
         }
 
         private fun phraseForToday(context: Context, calendar: Calendar): String {

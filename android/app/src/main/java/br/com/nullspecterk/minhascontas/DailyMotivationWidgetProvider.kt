@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -85,7 +86,15 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
 
             views.setTextViewText(R.id.widget_month, monthLabel.ifBlank { todayMonthKey })
             views.setTextViewText(R.id.widget_date, dateLabel)
-            views.setTextViewText(R.id.widget_balance, balance.ifBlank { FALLBACK })
+            val balanceValue = balance.ifBlank { FALLBACK }
+            views.setTextViewText(R.id.widget_balance, balanceValue)
+            val balanceTextSize = when {
+                balanceValue == FALLBACK -> 14f
+                balanceValue.length > 16 -> 20f
+                balanceValue.length > 12 -> 23f
+                else -> 27f
+            }
+            views.setTextViewTextSize(R.id.widget_balance, TypedValue.COMPLEX_UNIT_SP, balanceTextSize)
             views.setTextViewText(R.id.widget_next_bill, nextBillInfo.name.ifBlank { FALLBACK })
             views.setTextViewText(R.id.widget_next_amount, nextBillInfo.amount)
             views.setTextViewText(R.id.widget_next_day, nextBillInfo.day)
@@ -141,8 +150,8 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             val money = NumberFormat.getCurrencyInstance(Locale("pt", "BR")).format(next.amount)
             val monthNumber = monthKey.substringAfter('-', "").toIntOrNull()?.coerceIn(1, 12) ?: 1
             val monthDate = Calendar.getInstance().apply {
-                set(Calendar.MONTH, monthNumber - 1)
-                set(Calendar.DAY_OF_MONTH, 1)
+                clear()
+                set(2000, monthNumber - 1, 1)
             }.time
             val monthShort = SimpleDateFormat("MMM", Locale("pt", "BR"))
                 .format(monthDate).replace(".", "").uppercase(Locale("pt", "BR"))

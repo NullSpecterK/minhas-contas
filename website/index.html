@@ -743,6 +743,90 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.45rem;min-width:0}
  .toolbar .search{grid-column:auto}
 }
 
+
+/* Correção de layout estreito: gráfico, valores e topo */
+@media (max-width:767px){
+ .g-main{grid-template-columns:minmax(0,1fr)!important}
+ .g-main>.card,.g-main>.stack,.forecast,.card-h{min-width:0;max-width:100%}
+ .content{padding-top:1rem}
+ .forecast .note{
+  max-width:100%;min-width:0;line-height:1.5;
+  overflow-wrap:normal;word-break:normal;hyphens:auto
+ }
+ .calc-lines li{
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;
+  gap:.5rem;align-items:start
+ }
+ .calc-lines li span{min-width:0;overflow-wrap:normal;word-break:normal}
+ .calc-lines li b{min-width:0;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+ .donut-wrap{
+  display:grid;grid-template-columns:minmax(0,1fr)!important;
+  justify-items:stretch;align-items:start;gap:1rem;width:100%;min-width:0
+ }
+ .donut{
+  position:relative;display:block;flex:none;
+  width:min(100%,180px)!important;max-width:180px;
+  height:auto;aspect-ratio:1/1;min-width:0;margin:0 auto
+ }
+ .donut>svg{
+  display:block;width:100%!important;height:100%!important;
+  max-width:100%;aspect-ratio:1/1
+ }
+ .donut .center{
+  position:absolute;inset:0;width:100%;height:100%;
+  display:grid;place-content:center;text-align:center;
+  min-width:0;max-width:100%;padding:.25rem
+ }
+ .donut .center small{
+  display:block;max-width:100%;white-space:normal;
+  overflow-wrap:normal;word-break:normal;line-height:1.2
+ }
+ .donut .center b{
+  display:block;max-width:100%;
+  font-size:clamp(.78rem,3.6vw,.96rem);line-height:1.15;
+  letter-spacing:-.025em;white-space:nowrap!important;
+  overflow-wrap:normal!important;word-break:normal!important
+ }
+ .cat-legend{width:100%;min-width:0}
+ .cat-legend li{
+  display:grid;grid-template-columns:auto minmax(0,1fr) max-content;
+  gap:.45rem;align-items:center;min-width:0
+ }
+ .cat-legend .nm{
+  display:flex;min-width:0;max-width:100%;
+  white-space:normal!important;overflow:visible!important;
+  overflow-wrap:anywhere;word-break:normal;hyphens:auto
+ }
+ .cat-legend .vl{
+  min-width:max-content;max-width:none;text-align:right;
+  white-space:nowrap!important;overflow:visible!important;
+  overflow-wrap:normal!important;word-break:normal!important;
+  hyphens:none;font-size:clamp(.74rem,3.5vw,.88rem)
+ }
+ .cat-legend .vl small{
+  display:inline-block;white-space:nowrap!important;
+  margin-left:.2rem;font-size:.88em
+ }
+ .theme-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+ .theme-opt{min-width:0;max-width:100%;overflow-wrap:normal;word-break:normal}
+ .theme-opt .sw{width:100%;min-width:0}
+ .card-h>.btn,.card-h>a{flex:0 1 auto;max-width:100%}
+ .kicker{line-height:1.4;overflow:visible}
+}
+/* Não deixa a rolagem horizontal criar uma área que esconda o cabeçalho sticky. */
+@media (max-width:767px){
+ html,body{overflow-x:clip!important}
+ .topbar{position:sticky;top:0;z-index:80;background:var(--bg)!important}
+ .content{scroll-padding-top:calc(var(--mc-safe-top,0px) + 4.5rem)}
+ .view{scroll-margin-top:calc(var(--mc-safe-top,0px) + 4.5rem)}
+}
+@media (max-width:360px){
+ .cat-legend li{gap:.35rem;padding-inline:.15rem}
+ .cat-legend .vl{font-size:.72rem}
+ .cat-legend .vl small{font-size:.82em}
+ .donut{width:min(100%,164px)!important;max-width:164px}
+}
+
 </style>
 </head>
 <body>

@@ -270,17 +270,36 @@ class MainActivity : Activity() {
                           .luna-root, .luna-panel, .luna-messages, .luna-form { overflow-x:hidden !important; min-width:0 !important; max-width:100% !important; }
                           .card, .kpi, .tx, .page-head, .luna-messages { overflow-wrap:anywhere; }
                           @media(max-width:480px){
-                            .g-kpi .kpi .top{flex-wrap:wrap}
-                            .g-kpi .kpi .top .kicker{
-                              min-width:min-content;max-width:100%;flex:1 1 auto;
-                              white-space:normal;overflow-wrap:normal!important;word-break:normal!important;hyphens:none;
-                              font-size:clamp(.65rem,3.2vw,.72rem);
+                            /* Resumo em coluna única, com largura e respiro consistentes. */
+                            .g-kpi{grid-template-columns:minmax(0,1fr)!important;gap:.9rem!important}
+                            .g-kpi>.kpi{
+                              width:100%;min-width:0;min-height:0;
+                              padding:1.1rem 1.2rem;gap:.55rem;overflow:visible;
                             }
+                            .g-kpi .kpi .top{
+                              display:flex;align-items:center;justify-content:space-between;
+                              gap:.65rem;flex-wrap:nowrap;
+                            }
+                            .g-kpi .kpi .top .kicker{
+                              display:inline-flex;align-items:center;gap:.35rem;
+                              min-width:0;max-width:100%;flex:1 1 auto;
+                              white-space:nowrap!important;overflow-wrap:normal!important;
+                              word-break:normal!important;hyphens:none;
+                              font-size:clamp(.72rem,3.6vw,.82rem);letter-spacing:.07em;
+                            }
+                            .g-kpi .kpi .top .ico{flex:0 0 2rem;width:2rem;height:2rem}
+                            .g-kpi .kpi .top .kicker .help{flex:0 0 auto}
                             .g-kpi .kpi .val.money{
-                              display:block;min-width:0;max-width:100%;
-                              white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none;
-                              font-size:clamp(.76rem,3.9vw,1.12rem);
-                              letter-spacing:-.04em;line-height:1.2;
+                              display:block;width:100%;min-width:0;max-width:100%;
+                              white-space:nowrap!important;overflow-wrap:normal!important;
+                              word-break:normal!important;hyphens:none;
+                              overflow:visible!important;text-overflow:clip!important;
+                              font-size:clamp(.9rem,4.6vw,1.25rem);
+                              letter-spacing:-.035em;line-height:1.2;
+                            }
+                            .g-kpi .kpi .sub{
+                              max-width:100%;font-size:.8rem;line-height:1.4;
+                              overflow-wrap:normal;word-break:normal;hyphens:none;
                             }
                           }
                         `;

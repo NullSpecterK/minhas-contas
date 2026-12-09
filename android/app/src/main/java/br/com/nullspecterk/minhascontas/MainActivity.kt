@@ -327,6 +327,120 @@ class MainActivity : Activity() {
                         `;
                         document.head.appendChild(style);
                       }
+                      if (!document.getElementById('mc-final-layout-fix')) {
+                        var fit = document.createElement('style');
+                        fit.id = 'mc-final-layout-fix';
+                        fit.textContent = `
+                          @media(max-width:767px) {
+                            html,body{overflow-x:clip!important}
+                            .topbar{position:sticky!important;top:0!important;z-index:100!important;background:var(--bg)!important}
+                            .main-col{min-height:100dvh}
+                            .content{padding-top:1rem!important;scroll-padding-top:calc(var(--mc-safe-top,0px) + 4.5rem)}
+                            .view{scroll-margin-top:calc(var(--mc-safe-top,0px) + 4.5rem)}
+                            .g-main{grid-template-columns:minmax(0,1fr)!important}
+                            .forecast,.forecast .note,.card-h,.g-main>.card{min-width:0;max-width:100%}
+                            .forecast .note{line-height:1.5;overflow-wrap:normal;word-break:normal;hyphens:auto}
+                            .calc-lines li{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.5rem;align-items:start}
+                            .calc-lines li b{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+                            .donut-wrap{display:grid;grid-template-columns:minmax(0,1fr)!important;justify-items:stretch;align-items:start;gap:1rem;width:100%;min-width:0}
+                            .donut{position:relative;display:block;flex:none;width:min(100%,180px)!important;max-width:180px;height:auto;aspect-ratio:1/1;min-width:0;margin:0 auto}
+                            .donut>svg{display:block;width:100%!important;height:100%!important;max-width:100%;aspect-ratio:1/1}
+                            .donut .center{position:absolute;inset:0;width:100%;height:100%;display:grid;place-content:center;text-align:center;min-width:0;max-width:100%;padding:.25rem}
+                            .donut .center b{display:block;max-width:100%;font-size:clamp(.78rem,3.6vw,.96rem);line-height:1.15;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}
+                            .cat-legend{width:100%;min-width:0}
+                            .cat-legend li{grid-template-columns:auto minmax(0,1fr) max-content;gap:.45rem;min-width:0}
+                            .cat-legend .nm{min-width:0;white-space:normal!important;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+                            .cat-legend .vl{min-width:max-content;max-width:none;text-align:right;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none;font-size:clamp(.74rem,3.5vw,.88rem)}
+                            .cat-legend .vl small{display:inline-block;white-space:nowrap!important;margin-left:.2rem}
+                            .theme-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+                            .theme-opt{min-width:0;max-width:100%;overflow-wrap:normal;word-break:normal}
+                            .kicker{line-height:1.4;overflow:visible}
+                          }
+                          @media(max-width:360px){.cat-legend .vl{font-size:.72rem}.donut{width:min(100%,164px)!important;max-width:164px}}
+                        `;
+                        document.head.appendChild(fit);
+                      }
+
+                      function installNativeWidgetSync() {
+                        if (!window.NativeWidgetBridge || typeof window.NativeWidgetBridge.updateWidgetData !== 'function') return;
+                        if (window.__mcNativeWidgetSyncInstalled) return;
+                        window.__mcNativeWidgetSyncInstalled = true;
+                        var timer = 0;
+                        function schedule() {
+                          if (timer) clearTimeout(timer);
+                          timer = setTimeout(sync, 220);
+                        }
+                        function sync() {
+                          try {
+                            var today = new Date();
+                            var y = today.getFullYear();
+                            var m = String(today.getMonth() + 1).padStart(2, '0');
+                            var d = String(today.getDate()).padStart(2, '0');
+                            var todayKey = y + '-' + m + '-' + d;
+                            var deviceMonthKey = y + '-' + m;
+                            var selectedMonth = deviceMonthKey;
+                            try {
+                              if (typeof cur !== 'undefined' && cur instanceof Date && typeof key === 'function') selectedMonth = key(cur);
+                            } catch (_) {}
+                            var stored = {};
+                            try { stored = JSON.parse(localStorage.getItem('contas') || '{}') || {}; } catch (_) {}
+                            try { if (typeof D !== 'undefined' && D && typeof D === 'object') stored = D; } catch (_) {}
+                            var month = stored[selectedMonth] && typeof stored[selectedMonth] === 'object' ? stored[selectedMonth] : {};
+                            var hasData = Object.keys(month).length > 0;
+                            var balanceText = 'Abra o app para atualizar';
+                            if (month.saldoContaAtual !== undefined && month.saldoContaAtual !== null && month.saldoContaAtual !== '') {
+                              var balance = Number(month.saldoContaAtual);
+                              if (Number.isFinite(balance) && balance >= 0) balanceText = balance.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+                            }
+                            var monthLabel = new Date(Number(selectedMonth.slice(0,4)), Number(selectedMonth.slice(5,7)) - 1, 1)
+                              .toLocaleDateString('pt-BR', {month:'long', year:'numeric'});
+                            try { if (typeof MNc === 'function') monthLabel = MNc(selectedMonth); } catch (_) {}
+                            var pending = Array.isArray(month.b) ? month.b.filter(function(item) {
+                              return item && !item.p && !item.r && Number.isFinite(Number(item.v)) && Number(item.v) >= 0;
+                            }).map(function(item) {
+                              var day = Number(item.d) || 0;
+                              return {name:String(item.n || 'Conta').slice(0,60), amount:Number(item.v) || 0, day:Math.max(0,Math.min(31,day))};
+                            }).sort(function(a,b) {
+                              return (a.day || 32) - (b.day || 32) || a.name.localeCompare(b.name,'pt-BR');
+                            }).slice(0,30) : [];
+                            var nextText = hasData ? (pending.length ? pending[0].name : 'Nenhuma conta pendente') : 'Abra o app para atualizar';
+                            var nextMeta = pending.length && pending[0].day ? 'Vencimento: ' + String(pending[0].day).padStart(2,'0') + '/' + selectedMonth.slice(5) : '';
+                            window.NativeWidgetBridge.updateWidgetData(JSON.stringify({
+                              monthKey:selectedMonth,
+                              deviceMonthKey:deviceMonthKey,
+                              syncDateKey:todayKey,
+                              monthLabel:monthLabel,
+                              balanceText:balanceText,
+                              nextBillText:nextText,
+                              nextBillMeta:nextMeta,
+                              pendingBills:pending,
+                              dataAvailable:hasData
+                            }));
+                          } catch (_) {}
+                        }
+                        try {
+                          var originalSetItem = Storage.prototype.setItem;
+                          if (!Storage.prototype.__mcWidgetPatched) {
+                            Storage.prototype.setItem = function(name, value) {
+                              var result = originalSetItem.apply(this, arguments);
+                              if (name === 'contas') schedule();
+                              return result;
+                            };
+                            Storage.prototype.__mcWidgetPatched = true;
+                          }
+                        } catch (_) {}
+                        var monthNode = document.getElementById('mes');
+                        if (monthNode && typeof MutationObserver !== 'undefined') {
+                          new MutationObserver(schedule).observe(monthNode, {childList:true,characterData:true,subtree:true});
+                        }
+                        document.addEventListener('visibilitychange', function() {
+                          if (document.visibilityState === 'visible') schedule();
+                        });
+                        window.addEventListener('focus', schedule);
+                        schedule();
+                      }
+                      installNativeWidgetSync();
+
                       try {
                         if (typeof THEMES !== 'undefined' && typeof syncPrefs === 'function') {
                           var extras = {

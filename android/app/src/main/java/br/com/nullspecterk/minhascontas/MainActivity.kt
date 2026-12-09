@@ -235,7 +235,8 @@ class MainActivity : Activity() {
                           .btn.cta,.btn.primary{background:var(--pri)!important;color:var(--on)!important;border-color:var(--pri)!important}
                           input,select,textarea,button{min-height:48px;max-width:100%;min-width:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif!important;box-sizing:border-box}
                           .btn,button:not(.icon-btn):not(.fab){height:auto;white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.25;max-width:100%;min-width:0}
-                          label,.hint,.step p,.card p,.page-head p,.stat span,.cc-foot span,.t-name,.t-meta{min-width:0;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+                          label,.hint,.step p,.page-head p,.stat span,.cc-foot span,.t-name,.t-meta{min-width:0;overflow-wrap:anywhere;word-break:normal;hyphens:auto}
+                          .card p,.banner .b-txt{min-width:0;overflow-wrap:break-word;word-break:normal;hyphens:manual}
                           .form-row,.form-row>* , .step>div,.card,.card-h,.page-head,.grid,.stack,.content,.view{min-width:0;max-width:100%}
                           .form-row{grid-template-columns:minmax(0,1fr)}
                           .form-row>*{width:100%}
@@ -290,7 +291,8 @@ class MainActivity : Activity() {
                           .toolbar { grid-template-columns:minmax(0,1fr) !important; }
                           .period, .topbar, .bottom-nav, .page-head { min-width:0 !important; max-width:100vw !important; }
                           .luna-root, .luna-panel, .luna-messages, .luna-form { overflow-x:hidden !important; min-width:0 !important; max-width:100% !important; }
-                          .card, .kpi, .tx, .page-head, .luna-messages { overflow-wrap:anywhere; }
+                          .kpi, .tx, .page-head, .luna-messages { overflow-wrap:anywhere; }
+                          .card p,.banner .b-txt{overflow-wrap:break-word!important;word-break:normal!important;hyphens:manual!important}
                           @media(max-width:480px){
                             /* Resumo em coluna única, com largura e respiro consistentes. */
                             .g-kpi{grid-template-columns:minmax(0,1fr)!important;gap:.9rem!important}
@@ -444,6 +446,91 @@ class MainActivity : Activity() {
                         var fit = document.createElement('style');
                         fit.id = 'mc-final-layout-fix';
                         fit.textContent = `
+
+/* Texto do modo de demonstração: ocupa a largura real e quebra somente entre palavras. */
+#demo-slot,
+#demo-slot>div,
+#demo-slot .banner,
+#demo-card {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+}
+#demo-slot .banner {
+  display:grid;
+  grid-template-columns:2.2rem minmax(0,1fr) auto;
+  align-items:center;
+  gap:.75rem;
+}
+#demo-slot .banner .b-ico { grid-column:1; grid-row:1; }
+#demo-slot .banner .b-txt {
+  grid-column:2; grid-row:1;
+  display:block;
+  width:100%; min-width:0!important; max-width:100%;
+  white-space:normal!important;
+  overflow-wrap:break-word!important;
+  word-break:normal!important;
+  hyphens:manual!important;
+  writing-mode:horizontal-tb!important;
+  text-orientation:mixed!important;
+  line-height:1.5;
+}
+#demo-slot .banner .b-txt b {
+  display:block;
+  max-width:100%;
+  white-space:normal!important;
+  overflow-wrap:break-word!important;
+  word-break:normal!important;
+}
+#demo-slot .banner .btn {
+  grid-column:3; grid-row:1;
+  width:auto; max-width:100%;
+  white-space:normal!important;
+  overflow-wrap:break-word!important;
+  word-break:normal!important;
+}
+#demo-card .card-h {
+  display:block;
+  width:100%; min-width:0; max-width:100%;
+}
+#demo-card .card-h>div {
+  display:block;
+  width:100%; min-width:0; max-width:100%;
+}
+#demo-card .card-h p {
+  display:block;
+  width:100%; min-width:0; max-width:100%;
+  white-space:normal!important;
+  overflow-wrap:break-word!important;
+  word-break:normal!important;
+  hyphens:manual!important;
+  writing-mode:horizontal-tb!important;
+  text-orientation:mixed!important;
+  line-height:1.5;
+}
+#demo-card .btn {
+  white-space:normal!important;
+  overflow-wrap:break-word!important;
+  word-break:normal!important;
+}
+@media(max-width:480px) {
+  #demo-slot .banner {
+    grid-template-columns:2.2rem minmax(0,1fr);
+    align-items:start;
+    gap:.55rem .7rem;
+  }
+  #demo-slot .banner .b-ico { grid-column:1; grid-row:1; }
+  #demo-slot .banner .b-txt { grid-column:2; grid-row:1; }
+  #demo-slot .banner .btn {
+    grid-column:1/-1; grid-row:2;
+    display:flex; width:100%; max-width:100%;
+  }
+  #demo-card .card-h { margin-bottom:.85rem; }
+  #demo-card .btn { display:flex; width:100%; }
+}
+
+
                           @media(max-width:767px) {
                             html,body{overflow-x:clip!important}
                             .topbar{position:sticky!important;top:0!important;z-index:100!important;background:var(--bg)!important}
@@ -474,85 +561,7 @@ class MainActivity : Activity() {
                         document.head.appendChild(fit);
                       }
 
-                      function installNativeWidgetSync() {
-                        if (!window.NativeWidgetBridge || typeof window.NativeWidgetBridge.updateWidgetData !== 'function') return;
-                        if (window.__mcNativeWidgetSyncInstalled) return;
-                        window.__mcNativeWidgetSyncInstalled = true;
-                        var timer = 0;
-                        function schedule() {
-                          if (timer) clearTimeout(timer);
-                          timer = setTimeout(sync, 220);
-                        }
-                        function sync() {
-                          try {
-                            var today = new Date();
-                            var y = today.getFullYear();
-                            var m = String(today.getMonth() + 1).padStart(2, '0');
-                            var d = String(today.getDate()).padStart(2, '0');
-                            var todayKey = y + '-' + m + '-' + d;
-                            var deviceMonthKey = y + '-' + m;
-                            var selectedMonth = deviceMonthKey;
-                            try {
-                              if (typeof cur !== 'undefined' && cur instanceof Date && typeof key === 'function') selectedMonth = key(cur);
-                            } catch (_) {}
-                            var stored = {};
-                            try { stored = JSON.parse(localStorage.getItem('contas') || '{}') || {}; } catch (_) {}
-                            try { if (typeof D !== 'undefined' && D && typeof D === 'object') stored = D; } catch (_) {}
-                            var month = stored[selectedMonth] && typeof stored[selectedMonth] === 'object' ? stored[selectedMonth] : {};
-                            var hasData = Object.keys(month).length > 0;
-                            var balanceText = 'Abra o app para atualizar';
-                            if (month.saldoContaAtual !== undefined && month.saldoContaAtual !== null && month.saldoContaAtual !== '') {
-                              var balance = Number(month.saldoContaAtual);
-                              if (Number.isFinite(balance) && balance >= 0) balanceText = balance.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-                            }
-                            var monthLabel = new Date(Number(selectedMonth.slice(0,4)), Number(selectedMonth.slice(5,7)) - 1, 1)
-                              .toLocaleDateString('pt-BR', {month:'long', year:'numeric'});
-                            try { if (typeof MNc === 'function') monthLabel = MNc(selectedMonth); } catch (_) {}
-                            var pending = Array.isArray(month.b) ? month.b.filter(function(item) {
-                              return item && !item.p && !item.r && Number.isFinite(Number(item.v)) && Number(item.v) >= 0;
-                            }).map(function(item) {
-                              var day = Number(item.d) || 0;
-                              return {name:String(item.n || 'Conta').slice(0,60), amount:Number(item.v) || 0, day:Math.max(0,Math.min(31,day))};
-                            }).sort(function(a,b) {
-                              return (a.day || 32) - (b.day || 32) || a.name.localeCompare(b.name,'pt-BR');
-                            }).slice(0,30) : [];
-                            var nextText = hasData ? (pending.length ? pending[0].name : 'Nenhuma conta pendente') : 'Abra o app para atualizar';
-                            var nextMeta = pending.length && pending[0].day ? 'Vencimento: ' + String(pending[0].day).padStart(2,'0') + '/' + selectedMonth.slice(5) : '';
-                            window.NativeWidgetBridge.updateWidgetData(JSON.stringify({
-                              monthKey:selectedMonth,
-                              deviceMonthKey:deviceMonthKey,
-                              syncDateKey:todayKey,
-                              monthLabel:monthLabel,
-                              balanceText:balanceText,
-                              nextBillText:nextText,
-                              nextBillMeta:nextMeta,
-                              pendingBills:pending,
-                              dataAvailable:hasData
-                            }));
-                          } catch (_) {}
-                        }
-                        try {
-                          var originalSetItem = Storage.prototype.setItem;
-                          if (!Storage.prototype.__mcWidgetPatched) {
-                            Storage.prototype.setItem = function(name, value) {
-                              var result = originalSetItem.apply(this, arguments);
-                              if (name === 'contas') schedule();
-                              return result;
-                            };
-                            Storage.prototype.__mcWidgetPatched = true;
-                          }
-                        } catch (_) {}
-                        var monthNode = document.getElementById('mes');
-                        if (monthNode && typeof MutationObserver !== 'undefined') {
-                          new MutationObserver(schedule).observe(monthNode, {childList:true,characterData:true,subtree:true});
-                        }
-                        document.addEventListener('visibilitychange', function() {
-                          if (document.visibilityState === 'visible') schedule();
-                        });
-                        window.addEventListener('focus', schedule);
-                        schedule();
-                      }
-                      installNativeWidgetSync();
+                      // O site é a única origem dos dados financeiros do widget.
 
                       try {
                         if (typeof THEMES !== 'undefined' && typeof syncPrefs === 'function') {
@@ -588,84 +597,21 @@ class MainActivity : Activity() {
                     })();
                 """.trimIndent()
                 view.evaluateJavascript(bridgeScript, null)
-                val widgetSyncScript = """
-                    (function() {
-                      if (window.__mcNativeWidgetSyncInstalled) return;
-                      window.__mcNativeWidgetSyncInstalled = true;
-                      var timer = 0;
-                      function pad(value) { return String(value).padStart(2, '0'); }
-                      function syncWidget() {
-                        try {
-                          var data = JSON.parse(localStorage.getItem('contas') || '{}');
-                          var today = new Date();
-                          var monthKey = today.getFullYear() + '-' + pad(today.getMonth() + 1);
-                          var month = data[monthKey] || {};
-                          var incomes = Array.isArray(month.i) ? month.i : [];
-                          var bills = Array.isArray(month.b) ? month.b : [];
-                          var purchases = Array.isArray(month.c) ? month.c : [];
-                          var invoicePayments = Array.isArray(month.ppay) ? month.ppay : [];
-                          var hasData = incomes.length > 0 || bills.length > 0 || purchases.length > 0 ||
-                            invoicePayments.length > 0 || month.picpayFatura !== undefined ||
-                            month.saldoContaAtual !== undefined;
-                          var pendingBills = bills.filter(function(bill) {
-                            return bill && !bill.p && !bill.r &&
-                              Number.isFinite(Number(bill.v)) && Number(bill.v) >= 0;
-                          }).map(function(bill) {
-                            return {
-                              name: String(bill.n || 'Conta').slice(0, 60),
-                              amount: Number(bill.v) || 0,
-                              day: Math.max(0, Math.min(31, Number(bill.d) || 0))
-                            };
-                          }).sort(function(a, b) {
-                            return (a.day || 32) - (b.day || 32) || a.name.localeCompare(b.name, 'pt-BR');
-                          }).slice(0, 30);
-                          var money = new Intl.NumberFormat('pt-BR', {
-                            style: 'currency', currency: 'BRL'
-                          });
-                          var fallback = 'Abra o app para atualizar';
-                          var balance = month.saldoContaAtual === undefined || month.saldoContaAtual === null ||
-                            month.saldoContaAtual === '' ? fallback :
-                            money.format(Math.max(0, Number(month.saldoContaAtual) || 0));
-                          var monthLabel = new Intl.DateTimeFormat('pt-BR', {
-                            month: 'long', year: 'numeric'
-                          }).format(today).replace(/^./, function(ch) { return ch.toLocaleUpperCase('pt-BR'); });
-                          var nextBillText = pendingBills.length ? pendingBills[0].name + ' · ' +
-                            money.format(pendingBills[0].amount) : (hasData ? 'Nenhuma conta pendente' : fallback);
-                          var nextBillMeta = pendingBills.length && pendingBills[0].day ?
-                            'Vencimento: ' + pad(pendingBills[0].day) + '/' + monthKey.slice(5) : '';
-                          window.NativeWidgetBridge.updateWidgetData(JSON.stringify({
-                            monthKey: monthKey,
-                            deviceMonthKey: monthKey,
-                            syncDateKey: monthKey + '-' + pad(today.getDate()),
-                            monthLabel: monthLabel,
-                            balanceText: balance,
-                            nextBillText: nextBillText,
-                            nextBillMeta: nextBillMeta,
-                            pendingBills: pendingBills,
-                            dataAvailable: hasData
-                          }));
-                        } catch (_) {
-                          /* O widget não deve interromper o carregamento do painel. */
-                        }
-                      }
-                      function scheduleSync() {
-                        window.clearTimeout(timer);
-                        timer = window.setTimeout(syncWidget, 650);
-                      }
-                      syncWidget();
-                      window.setTimeout(syncWidget, 1400);
-                      ['click', 'change', 'submit'].forEach(function(eventName) {
-                        document.addEventListener(eventName, scheduleSync, true);
-                      });
-                      window.addEventListener('focus', scheduleSync);
-                      document.addEventListener('visibilitychange', function() {
-                        if (document.visibilityState === 'visible') scheduleSync();
-                      });
-                    })();
-                """.trimIndent()
-                view.evaluateJavascript(widgetSyncScript, null)
+                view.evaluateJavascript("if (typeof window.syncNativeWidget === 'function') window.syncNativeWidget();", null)
             }
         }
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) {
+            webView.post {
+                webView.evaluateJavascript(
+                    "if (typeof window.syncNativeWidget === 'function') window.syncNativeWidget();",
+                    null
+                )
+            }
+        }
+    }
+
         setContentView(webView)
         webView.requestApplyInsets()
         if (savedInstanceState == null) webView.loadUrl(startUrl)

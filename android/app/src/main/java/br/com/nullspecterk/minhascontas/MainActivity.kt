@@ -95,6 +95,10 @@ class MainActivity : Activity() {
             if (payload.length > 8000) return
             try {
                 val incoming = JSONObject(payload)
+                val requestedTheme = incoming.optString("theme", "ameixa").trim()
+                val widgetTheme = requestedTheme.takeIf {
+                    it in setOf("ameixa", "lavanda", "rosa", "salvia", "noite", "oceano", "menta", "areia", "terracota", "grafite")
+                } ?: "ameixa"
                 val monthKey = incoming.optString("monthKey", "")
                 if (!Regex("^\\d{4}-(0[1-9]|1[0-2])$").matches(monthKey)) return
                 val syncDateKey = incoming.optString("syncDateKey", "")
@@ -119,6 +123,7 @@ class MainActivity : Activity() {
                     put("monthKey", monthKey)
                     put("deviceMonthKey", deviceMonthKey)
                     put("syncDateKey", syncDateKey)
+                    put("theme", widgetTheme)
                     put("monthLabel", incoming.optString("monthLabel", "").take(48))
                     put("balanceText", incoming.optString("balanceText", "Abra o app para atualizar").take(64))
                     put("nextBillText", incoming.optString("nextBillText", "Abra o app para atualizar").take(100))
@@ -609,6 +614,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        DailyMotivationWidgetProvider.updateAll(this)
         if (::webView.isInitialized) {
             webView.post {
                 webView.evaluateJavascript(

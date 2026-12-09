@@ -1,6 +1,9 @@
 name: Build signed Android release
 
 on:
+  push:
+    branches:
+      - fix/dpi-picpay-widget
   pull_request:
     branches:
       - main

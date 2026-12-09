@@ -1,5 +1,5 @@
 /**
- * Minha Contas v0.1.4-corrigida — baseada no projeto enviado pela Adriana
+ * Minha Contas v0.1.5 — mantém a base corrigida da versão Android anterior
  * (MinhaContas-projeto-completo-antigo.zip, MainActivity da Arena v0.1.4).
  *
  * O QUE FOI CORRIGIDO AQUI (em relação a essa base):

@@ -291,7 +291,7 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
                 SimpleDateFormat("MMMM 'de' yyyy", Locale("pt", "BR")).format(today.time)
             )
             val date = SimpleDateFormat("dd MMM", Locale("pt", "BR"))
-                .format(today.time).replace(".", "").uppercase(Locale("pt", "BR)")
+                .format(today.time).replace(".", "").uppercase(Locale("pt", "BR"))
 
             views.setTextViewText(R.id.widget_fallback_month, month)
             views.setTextViewText(R.id.widget_fallback_date, date)

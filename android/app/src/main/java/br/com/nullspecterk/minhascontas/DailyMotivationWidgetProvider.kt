@@ -84,19 +84,44 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             val dateLabel = SimpleDateFormat("dd MMM", Locale("pt", "BR"))
                 .format(today.time).replace(".", "").uppercase(Locale("pt", "BR"))
 
-            views.setTextViewText(R.id.widget_month, monthLabel.ifBlank { todayMonthKey })
+            val monthValue = monthLabel.ifBlank { todayMonthKey }
+            views.setTextViewText(R.id.widget_month, monthValue)
+            views.setTextViewTextSize(
+                R.id.widget_month,
+                TypedValue.COMPLEX_UNIT_SP,
+                if (monthValue.length > 18) 16f else 18f
+            )
             views.setTextViewText(R.id.widget_date, dateLabel)
+
             val balanceValue = balance.ifBlank { FALLBACK }
             views.setTextViewText(R.id.widget_balance, balanceValue)
             val balanceTextSize = when {
-                balanceValue == FALLBACK -> 14f
-                balanceValue.length > 16 -> 20f
-                balanceValue.length > 12 -> 23f
-                else -> 27f
+                balanceValue == FALLBACK -> 13f
+                balanceValue.length > 18 -> 18f
+                balanceValue.length > 15 -> 20f
+                balanceValue.length > 12 -> 22f
+                else -> 25f
             }
             views.setTextViewTextSize(R.id.widget_balance, TypedValue.COMPLEX_UNIT_SP, balanceTextSize)
-            views.setTextViewText(R.id.widget_next_bill, nextBillInfo.name.ifBlank { FALLBACK })
+
+            val billName = nextBillInfo.name.ifBlank { FALLBACK }
+            views.setTextViewText(R.id.widget_next_bill, billName)
+            views.setTextViewTextSize(
+                R.id.widget_next_bill,
+                TypedValue.COMPLEX_UNIT_SP,
+                if (billName.length > 22) 11f else 13f
+            )
             views.setTextViewText(R.id.widget_next_amount, nextBillInfo.amount)
+            val amountTextSize = when {
+                nextBillInfo.amount.length > 17 -> 9f
+                nextBillInfo.amount.length > 13 -> 10f
+                else -> 12f
+            }
+            views.setTextViewTextSize(
+                R.id.widget_next_amount,
+                TypedValue.COMPLEX_UNIT_SP,
+                amountTextSize
+            )
             views.setTextViewText(R.id.widget_next_meta, nextBillInfo.meta)
             views.setTextViewText(R.id.widget_phrase, phrase)
             views.setViewVisibility(R.id.widget_next_amount, if (nextBillInfo.amount.isBlank()) View.GONE else View.VISIBLE)

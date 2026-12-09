@@ -600,6 +600,13 @@ class MainActivity : Activity() {
                 view.evaluateJavascript("if (typeof window.syncNativeWidget === 'function') window.syncNativeWidget();", null)
             }
         }
+
+        setContentView(webView)
+        webView.requestApplyInsets()
+        if (savedInstanceState == null) webView.loadUrl(startUrl)
+        else webView.restoreState(savedInstanceState)
+    }
+
     override fun onResume() {
         super.onResume()
         if (::webView.isInitialized) {
@@ -610,12 +617,6 @@ class MainActivity : Activity() {
                 )
             }
         }
-    }
-
-        setContentView(webView)
-        webView.requestApplyInsets()
-        if (savedInstanceState == null) webView.loadUrl(startUrl)
-        else webView.restoreState(savedInstanceState)
     }
 
     private fun showOfflinePage() {

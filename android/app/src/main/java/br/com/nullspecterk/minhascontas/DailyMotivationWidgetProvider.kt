@@ -195,7 +195,7 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             }
 
             val phrase = phraseForToday(context, today)
-            val dateLabel = SimpleDateFormat("dd MMM", Locale("pt", "BR")))
+            val dateLabel = SimpleDateFormat("dd MMM", Locale("pt", "BR"))
                 .format(today.time)
                 .replace(".", "")
                 .uppercase(Locale("pt", "BR"))

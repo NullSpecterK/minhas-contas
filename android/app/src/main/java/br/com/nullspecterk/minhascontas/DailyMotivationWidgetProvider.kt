@@ -26,12 +26,14 @@ import java.util.concurrent.TimeUnit
 class DailyMotivationWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        updateAll(context)
+        // Usa os IDs fornecidos pelo launcher: são a fonte confiável durante a primeira inclusão.
+        updateWidgets(context.applicationContext, manager, ids)
     }
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        scheduleNextMidnight(context)
+        runCatching { scheduleNextMidnight(context.applicationContext) }
+            .onFailure { Log.e(TAG, "Não foi possível agendar a atualização inicial da meia-noite.", it) }
     }
 
     override fun onDisabled(context: Context) {
@@ -110,21 +112,31 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(appContext)
             val component = ComponentName(appContext, DailyMotivationWidgetProvider::class.java)
             val ids = manager.getAppWidgetIds(component)
+            updateWidgets(appContext, manager, ids)
+        }
 
-            ids.forEach { widgetId ->
+        private fun updateWidgets(
+            context: Context,
+            manager: AppWidgetManager,
+            ids: IntArray
+        ) {
+            if (ids.isEmpty()) return
+
+            ids.distinct().forEach { widgetId ->
                 runCatching {
-                    updateWidget(appContext, manager, widgetId)
+                    updateWidget(context, manager, widgetId)
                 }.onFailure { error ->
-                    Log.e(TAG, "Falha ao atualizar o widget $widgetId; aplicando layout de segurança.", error)
+                    Log.e(TAG, "Falha ao atualizar o widget $widgetId; mantendo o layout inicial simples.", error)
                     runCatching {
-                        updateFallbackWidget(appContext, manager, widgetId)
+                        updateFallbackWidget(context, manager, widgetId)
                     }.onFailure { fallbackError ->
-                        Log.e(TAG, "Falha também no layout de segurança do widget $widgetId.", fallbackError)
+                        Log.e(TAG, "Falha também no layout inicial do widget $widgetId.", fallbackError)
                     }
                 }
             }
 
-            if (ids.isNotEmpty()) scheduleNextMidnight(appContext)
+            runCatching { scheduleNextMidnight(context) }
+                .onFailure { Log.e(TAG, "Falha ao programar a próxima atualização do widget.", it) }
         }
 
         private fun updateWidget(
@@ -132,7 +144,6 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             manager: AppWidgetManager,
             widgetId: Int
         ) {
-            val views = RemoteViews(context.packageName, R.layout.widget_daily_motivation)
             val today = Calendar.getInstance()
             val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(today.time)
             val todayMonthKey = SimpleDateFormat("yyyy-MM", Locale.US).format(today.time)
@@ -155,6 +166,18 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
             val summaryUsable = summary != null &&
                 (summaryDateKey == todayKey || deviceMonthKey == todayMonthKey)
 
+            val dataAvailable = summaryUsable &&
+                runCatching { summary?.optBoolean("dataAvailable", false) == true }.getOrDefault(false)
+
+            // Sem sincronização ainda, não envia o layout completo nem ações de tema.
+            // O launcher recebe somente o RemoteViews mínimo configurado como initialLayout.
+            if (!dataAvailable) {
+                Log.i(TAG, "Widget $widgetId sem dados sincronizados; exibindo fallback inicial.")
+                updateFallbackWidget(context, manager, widgetId)
+                return
+            }
+
+            val views = RemoteViews(context.packageName, R.layout.widget_daily_motivation)
             val themeName = safeText(summary, "theme", "ameixa", 16)
                 .lowercase(Locale.ROOT)
                 .takeIf { it in ALLOWED_THEMES } ?: "ameixa"
@@ -177,9 +200,6 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
                 FALLBACK
             }
 
-            val dataAvailable = summaryUsable &&
-                runCatching { summary?.optBoolean("dataAvailable", false) == true }.getOrDefault(false)
-
             val monthForBills = summaryMonthKey.takeIf { it.matches(Regex("^\\d{4}-(0[1-9]|1[0-2])$")) }
                 ?: todayMonthKey
             val dayForBills = if (monthForBills == todayMonthKey) {
@@ -188,11 +208,7 @@ class DailyMotivationWidgetProvider : AppWidgetProvider() {
                 1
             }
 
-            val nextBillInfo = if (dataAvailable) {
-                nextBill(summary, dayForBills, monthForBills)
-            } else {
-                NextBillInfo(FALLBACK, FALLBACK_AMOUNT, FALLBACK_DUE)
-            }
+            val nextBillInfo = nextBill(summary, dayForBills, monthForBills)
 
             val phrase = phraseForToday(context, today)
             val dateLabel = SimpleDateFormat("dd MMM", Locale("pt", "BR"))

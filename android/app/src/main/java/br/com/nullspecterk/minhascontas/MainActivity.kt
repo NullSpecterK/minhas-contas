@@ -4,7 +4,7 @@
  *
  * O QUE FOI CORRIGIDO AQUI (em relação a essa base):
  * 1. REMOVIDO o overlay de boas-vindas ("Bem-vindo ao sistema!"): ele cobria
- *    a tela inteira a cada abertura, com animação pesada, e a Adriana não pediu.
+ *    a tela inteira a cada abertura, com animação pesada, e não foi solicitada.
  * 2. REMOVIDA a imposição de paleta: a base trocava TODOS os temas do site
  *    por azul-marinho (ameixa virava azul, etc.) e apagava TODOS os gradientes
  *    e sombras com `*{background-image:none!important;box-shadow:none!important}`.

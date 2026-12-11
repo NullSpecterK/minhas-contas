@@ -1,0 +1,27 @@
+# Arquivos locais e segredos
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Dependências e configuração local
+node_modules/
+.vercel/
+local.properties
+
+# Builds e caches Android/Gradle
+.gradle/
+**/build/
+**/out/
+
+# Backups pessoais locais
+**/backup/*.json
+**/backups/*.json
+**/*backup*.json
+*.bak
+*.tmp

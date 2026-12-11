@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="240" viewBox="0 0 1200 240" role="img" aria-labelledby="title desc">
+  <title id="title">Minha Contas</title><desc id="desc">Banner escuro com detalhes ameixa e lilás para um aplicativo Android de finanças pessoais.</desc>
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#160F19"/><stop offset="1" stop-color="#392039"/></linearGradient><linearGradient id="accent"><stop stop-color="#D98EAE"/><stop offset="1" stop-color="#A783E8"/></linearGradient></defs>
+  <rect width="1200" height="240" rx="18" fill="url(#bg)"/><rect x="1" y="1" width="1198" height="238" rx="17" fill="none" stroke="#69425E"/>
+  <path d="M58 184h1084" stroke="#69425E"/><text x="62" y="84" fill="#D98EAE" font-family="Consolas,monospace" font-size="16">PERSONAL FINANCE · ANDROID APP</text>
+  <text x="60" y="140" fill="#FFF7FB" font-family="Arial,sans-serif" font-weight="700" font-size="44">Minha Contas</text><text x="62" y="169" fill="#D8C9D4" font-family="Arial,sans-serif" font-size="19">Organização financeira local com Kotlin, WebView e widgets Android</text>
+  <g transform="translate(910 54)" fill="none" stroke="url(#accent)" stroke-width="5"><rect x="0" y="0" width="174" height="122" rx="16"/><path d="M24 88h126M40 74V56m32 18V38m32 36V48m32 26V23" stroke-linecap="round"/><circle cx="136" cy="23" r="5" fill="#D98EAE"/></g>
+  <path d="M60 210h1080" stroke="url(#accent)" stroke-width="3"/>
+</svg>

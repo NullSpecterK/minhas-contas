@@ -1,9 +1,26 @@
+<div align="center">
+
+<img src="docs/readme-banner.svg" alt="Minha Contas — finanças pessoais com Kotlin e Android" width="100%">
+
 # Minha Contas
+
+[![Android](https://img.shields.io/badge/ANDROID-3DDC84?style=for-the-badge&logo=android&logoColor=111111)](./android/)
+[![Kotlin](https://img.shields.io/badge/KOTLIN-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](./android/)
+[![JavaScript](https://img.shields.io/badge/WEB-334155?style=for-the-badge&logo=javascript&logoColor=F7DF1E)](./website/)
+[![Demonstração](https://img.shields.io/badge/ABRIR-DEMO-8B496D?style=for-the-badge&logo=vercel&logoColor=white)](https://minhas-contas-zeta.vercel.app/)
+
+**Finanças pessoais em um app Android com interface WebView e recursos nativos.**
+
+</div>
 
 Aplicativo de finanças pessoais com frontend web e app Android em Kotlin. O app abre o site em uma WebView, mantém os registros financeiros no armazenamento local do navegador e oferece widgets nativos.
 
 > [!IMPORTANT]
 > **Todos os dados mostrados na demonstração são fictícios. “Helena” e o salário de R$ 4.850 são exemplos inventados e não representam uma pessoa ou renda real.** Não use dados financeiros reais em capturas de tela.
+
+## Navegação
+
+[Recursos](#recursos) · [Tecnologias](#tecnologias) · [Como abrir](#como-abrir) · [Capturas](#capturas-de-tela) · [Privacidade](#privacidade)
 
 ## Recursos
 

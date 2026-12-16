@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/readme-banner.svg" alt="Minha Contas — finanças pessoais com Kotlin e Android" width="100%">
+<img src="docs/readme-banner.svg" alt="Minhas Contas — finanças pessoais com Kotlin e Android" width="100%">
 
-# Minha Contas
+# Minhas Contas
 
 [![Android](https://img.shields.io/badge/ANDROID-3DDC84?style=for-the-badge&logo=android&logoColor=111111)](./android/)
 [![Kotlin](https://img.shields.io/badge/KOTLIN-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](./android/)
@@ -55,11 +55,11 @@ Para gerar um APK debug, sincronize o Gradle e compile a variante `debug`. O APK
 
 Captura da demonstração. O painel informa que os valores são fictícios e não são salvos.
 
-![Painel do Minha Contas com dados de demonstração fictícios](docs/screenshots/dashboard-demo.png)
+![Painel do app Minhas Contas com dados de demonstração fictícios](docs/screenshots/dashboard-demo.png)
 
 ## Site publicado
 
-[Abrir Minha Contas](https://minhas-contas-zeta.vercel.app/)
+[Abrir Minhas Contas](https://minhas-contas-zeta.vercel.app/)
 
 ## Estrutura
 

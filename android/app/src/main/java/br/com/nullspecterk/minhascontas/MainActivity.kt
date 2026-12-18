@@ -45,7 +45,6 @@ import android.webkit.WebSettings
 import android.view.WindowInsets
 import android.webkit.ValueCallback
 import android.widget.Toast
-import java.io.OutputStream
 import org.json.JSONObject
 
 class MainActivity : Activity() {
@@ -54,8 +53,12 @@ class MainActivity : Activity() {
     private fun approved(uri: Uri) = uri.scheme == "https" &&
         uri.host == "minhas-contas-zeta.vercel.app" && uri.port in setOf(-1, 443) && uri.userInfo == null
     private val startUrl = "https://minhas-contas-zeta.vercel.app/"
-    private var pendingFileContent: String? = null
-    private var pendingFileMime: String = "application/json"
+    private var pendingBackup: java.io.File? = null
+    private var preparingBackup = false
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private fun notice(message: String) {
+        runOnUiThread { Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show() }
+    }
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var safeTopDp: Int = 0
     private var safeBottomDp: Int = 0
@@ -63,30 +66,41 @@ class MainActivity : Activity() {
 
     private inner class NativeDownloads {
         fun saveTextFile(filename: String, content: String, mimeType: String) {
-            runOnUiThread {
-                if (pendingFileContent != null || mimeType != "application/json" ||
-                    !filename.matches(Regex("minhas-contas-([0-9]{4}-[0-9]{2}|anterior)[.]json")) ||
-                    content.toByteArray().size > 4 * 1024 * 1024) return@runOnUiThread
-                val doc = runCatching { JSONObject(content) }.getOrNull() ?: return@runOnUiThread
-                if (doc.optString("format") != "minhas-contas" || doc.optInt("version") != 1 ||
-                    doc.optJSONObject("data") == null || doc.optJSONObject("extras") == null) return@runOnUiThread
-                pendingFileContent = content
-                pendingFileMime = mimeType.ifBlank { "application/json" }
-                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = pendingFileMime
-                    putExtra(Intent.EXTRA_TITLE, filename.substringAfterLast('/').take(100))
-                }
-                try {
-                    startActivityForResult(intent, REQUEST_CREATE_FILE)
-                } catch (_: Exception) {
-                    pendingFileContent = null
-                    Toast.makeText(this@MainActivity, "Não consegui abrir o seletor de arquivos.", Toast.LENGTH_LONG).show()
+            if (pendingBackup != null || preparingBackup) return
+            if (mimeType != "application/json" ||
+                !filename.matches(Regex("minhas-contas-([0-9]{4}-[0-9]{2}|anterior)[.]json"))) return
+            preparingBackup = true
+            io.execute {
+                val staged = runCatching {
+                    val bytes = content.toByteArray()
+                    require(bytes.size in 1..4194304)
+                    val doc = JSONObject(content)
+                    require(doc.optString("format") == "minhas-contas" && doc.optInt("version") == 1 &&
+                        doc.optJSONObject("data") != null && doc.optJSONObject("extras") != null)
+                    val file = java.io.File.createTempFile("mc-export-", ".json", cacheDir)
+                    try { file.writeBytes(bytes) } catch (e: Exception) { file.delete(); throw e }
+                    file
+                }.getOrNull()
+                runOnUiThread {
+                    preparingBackup = false
+                    if (isDestroyed || isFinishing) { staged?.delete(); return@runOnUiThread }
+                    if (staged == null) { notice("Cópia inválida ou maior que 4 MiB."); return@runOnUiThread }
+                    pendingBackup = staged
+                    val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, filename)
+                    }
+                    try { startActivityForResult(picker, REQUEST_CREATE_FILE) }
+                    catch (_: Exception) {
+                        staged.delete()
+                        pendingBackup = null
+                        notice("Não consegui abrir o seletor de arquivos.")
+                    }
                 }
             }
         }
     }
-
 
     private inner class NativeWidgetBridge {
         fun updateWidgetData(payload: String) {
@@ -131,7 +145,7 @@ class MainActivity : Activity() {
                 }
                 getSharedPreferences(DailyMotivationWidgetProvider.PREFS_NAME, MODE_PRIVATE)
                     .edit().putString(DailyMotivationWidgetProvider.PREFS_SUMMARY, safe.toString()).apply()
-                runOnUiThread { DailyMotivationWidgetProvider.updateAll(this@MainActivity) }
+                if (!io.isShutdown) io.execute { DailyMotivationWidgetProvider.updateAll(applicationContext) }
             } catch (_: Exception) {
                 // A integração do widget nunca altera o armazenamento financeiro do site.
             }
@@ -140,6 +154,15 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Só o nome fica no estado da Activity. Os dados ficam no cache privado.
+        pendingBackup = savedInstanceState?.getString("mc-export")
+            ?.takeIf { it.matches(Regex("mc-export-[0-9]+[.]json")) }
+            ?.let { java.io.File(cacheDir, it) }
+        val active = pendingBackup
+        io.execute {
+            cacheDir.listFiles()?.filter { it.name.startsWith("mc-export-") && it != active &&
+                System.currentTimeMillis() - it.lastModified() > 3600000L }?.forEach { it.delete() }
+        }
         webView = WebView(this)
         window.statusBarColor = Color.rgb(23, 57, 79)
         window.navigationBarColor = Color.rgb(244, 247, 249)
@@ -150,7 +173,7 @@ class MainActivity : Activity() {
                 safeTopDp = (safe.top / resources.displayMetrics.density).toInt()
                 safeBottomDp = (safe.bottom / resources.displayMetrics.density).toInt()
                 view.setPadding(safe.left, 0, safe.right, 0)
-                webView.evaluateJavascript("document.documentElement.style.setProperty('--mc-safe-top','${safeTopDp}px');document.documentElement.style.setProperty('--mc-safe-bottom','${safeBottomDp}px');", null)
+                webView.evaluateJavascript("if(document.documentElement)document.documentElement.style.setProperty('--mc-safe-top','${safeTopDp}px');if(document.documentElement)document.documentElement.style.setProperty('--mc-safe-bottom','${safeBottomDp}px');", null)
                 insets
             }
         } else {
@@ -159,7 +182,7 @@ class MainActivity : Activity() {
                 safeTopDp = (insets.systemWindowInsetTop / resources.displayMetrics.density).toInt()
                 safeBottomDp = (insets.systemWindowInsetBottom / resources.displayMetrics.density).toInt()
                 view.setPadding(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, 0)
-                webView.evaluateJavascript("document.documentElement.style.setProperty('--mc-safe-top','${safeTopDp}px');document.documentElement.style.setProperty('--mc-safe-bottom','${safeBottomDp}px');", null)
+                webView.evaluateJavascript("if(document.documentElement)document.documentElement.style.setProperty('--mc-safe-top','${safeTopDp}px');if(document.documentElement)document.documentElement.style.setProperty('--mc-safe-bottom','${safeBottomDp}px');", null)
                 insets
             }
         }
@@ -632,7 +655,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        DailyMotivationWidgetProvider.updateAll(this)
+        io.execute { DailyMotivationWidgetProvider.updateAll(applicationContext) }
         if (::webView.isInitialized) {
             webView.post {
                 webView.evaluateJavascript(
@@ -676,20 +699,30 @@ class MainActivity : Activity() {
             return
         }
         if (requestCode != REQUEST_CREATE_FILE) return
-        val content = pendingFileContent
-        pendingFileContent = null
-        if (resultCode != RESULT_OK || data?.data == null || content == null) return
-        try {
-            contentResolver.openOutputStream(data.data!!)?.use { out: OutputStream ->
-                out.write(content.toByteArray(Charsets.UTF_8))
-            } ?: throw IllegalStateException("No output stream")
-            Toast.makeText(this, "Cópia salva com sucesso.", Toast.LENGTH_LONG).show()
-        } catch (_: Exception) {
-            Toast.makeText(this, "Não consegui salvar o arquivo. Tente outro local.", Toast.LENGTH_LONG).show()
+        val file = pendingBackup
+        pendingBackup = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) { file?.delete(); return }
+        if (file == null || !file.isFile || file.length() !in 1L..4194304L || uri.scheme != "content") {
+            file?.delete()
+            notice("Cópia interrompida. Descarte o arquivo vazio e exporte novamente.")
+            return
+        }
+        io.execute {
+            try {
+                val written = contentResolver.openOutputStream(uri, "wt")?.use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                }
+                check(written == file.length())
+                notice("Cópia salva com sucesso.")
+            } catch (_: Exception) {
+                notice("Falha na gravação. Descarte a cópia incompleta e tente novamente.")
+            } finally { file.delete() }
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        pendingBackup?.let { outState.putString("mc-export", it.name) }
         webView.saveState(outState)
         super.onSaveInstanceState(outState)
     }
@@ -701,6 +734,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing) pendingBackup?.delete()
+        io.shutdown()
         if (::webView.isInitialized) webView.destroy()
         super.onDestroy()
     }

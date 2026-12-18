@@ -4,6 +4,8 @@
 
 # Minhas Contas
 
+A demonstração abre no navegador. O diretório Android contém código para compilação, sem APK público validado. A restauração web exige o formato minhas-contas versão 1. Preserve os arquivos antigos. A cópia anterior à restauração fica em localStorage, na chave contas-anterior.
+
 [![Android](https://img.shields.io/badge/ANDROID-3DDC84?style=for-the-badge&logo=android&logoColor=111111)](./android/)
 [![Kotlin](https://img.shields.io/badge/KOTLIN-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](./android/)
 [![JavaScript](https://img.shields.io/badge/WEB-334155?style=for-the-badge&logo=javascript&logoColor=F7DF1E)](./website/)

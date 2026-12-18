@@ -131,15 +131,13 @@ module.exports = async function handler(req, res) {
     const body = req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body) ? req.body : await readBody(req);
     const message = typeof body.message === "string" ? body.message.trim().slice(0, 800) : "";
     if (!message) return send(res, 400, { error: "Escreva uma pergunta para a Luna." });
-    const context = body.context && typeof body.context === "object" && !Array.isArray(body.context) ? body.context : {};
+    const input = body.context && typeof body.context === "object" && !Array.isArray(body.context) ? body.context : {};
+    const totals = Object.fromEntries(Object.entries(input.totals || {}).filter(([k,v]) =>
+      /^(incomeTotal|incomeReceived|incomeExpected|billsTotal|billsPaid|billsOpen|billsRenegotiated|cashPurchases|picpayPurchases|picpayInvoice|picpayPaid|picpayRemaining|availableNow|projectedEndBalance|monthResult)$/.test(k) && (v === null || Number.isFinite(v))));
+    const context = body.includeDetails === true ? input : { month: input.month, monthLabel: input.monthLabel, totals };
     const contextText = JSON.stringify(context);
     if (contextText.length > 12000) return send(res, 413, { error: "Há muitos dados no mês aberto. Simplifique os registros e tente novamente." });
-    const history = Array.isArray(body.history)
-      ? body.history.slice(-10)
-        .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
-        .map((m) => ({ role: m.role, content: m.content.slice(0, 1000) }))
-      : [];
-    if (!history.length || history[history.length - 1].role !== "user") history.push({ role: "user", content: message });
+    const history = [{ role: "user", content: message }];
 
     const workerUrl = process.env.LUNA_WORKER_URL;
     const proxyToken = process.env.LUNA_PROXY_TOKEN;

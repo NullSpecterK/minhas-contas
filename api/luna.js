@@ -116,17 +116,6 @@ module.exports = async function handler(req, res) {
   res.setHeader("Vary", "Origin");
 
   const ip = String(req.headers["x-real-ip"] || req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
-  const now = Date.now();
-  const buckets = globalThis.__lunaRateBuckets || (globalThis.__lunaRateBuckets = new Map());
-  const bucket = buckets.get(ip) || { start: now, count: 0 };
-  if (now - bucket.start >= 60000) { bucket.start = now; bucket.count = 0; }
-  bucket.count += 1;
-  buckets.set(ip, bucket);
-  if (buckets.size > 1000) {
-    for (const [key, value] of buckets) if (now - value.start > 120000) buckets.delete(key);
-  }
-  if (bucket.count > 12) return send(res, 429, { error: "Você enviou várias mensagens seguidas. Espere um minuto e tente novamente." });
-
   try {
     const body = req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body) ? req.body : await readBody(req);
     const message = typeof body.message === "string" ? body.message.trim().slice(0, 800) : "";
@@ -134,15 +123,25 @@ module.exports = async function handler(req, res) {
     const input = body.context && typeof body.context === "object" && !Array.isArray(body.context) ? body.context : {};
     const totals = Object.fromEntries(Object.entries(input.totals || {}).filter(([k,v]) =>
       /^(incomeTotal|incomeReceived|incomeExpected|billsTotal|billsPaid|billsOpen|billsRenegotiated|cashPurchases|picpayPurchases|picpayInvoice|picpayPaid|picpayRemaining|availableNow|projectedEndBalance|monthResult)$/.test(k) && (v === null || Number.isFinite(v))));
-    const context = body.includeDetails === true ? input : { month: input.month, monthLabel: input.monthLabel, totals };
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(input.month)) ? String(input.month) : undefined;
+    const context = {month, totals};
+    if (month) context.monthLabel = new Date(month+'-01T12:00:00Z').toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'});
+    if (body.includeDetails === true) {
+      for (const field of ['incomes','bills','purchases','picpay']) {
+        if (field in input) context[field] = input[field];
+      }
+    }
     const contextText = JSON.stringify(context);
     if (contextText.length > 12000) return send(res, 413, { error: "Há muitos dados no mês aberto. Simplifique os registros e tente novamente." });
     const history = [{ role: "user", content: message }];
 
     const workerUrl = process.env.LUNA_WORKER_URL;
     const proxyToken = process.env.LUNA_PROXY_TOKEN;
-    if (!workerUrl || !proxyToken) return send(res, 503, { error: "A conexão segura da Luna ainda não está configurada. Tente novamente mais tarde." });
+    if (!workerUrl?.startsWith('https://') || !proxyToken) return send(res, 503, { error: "A conexão segura da Luna ainda não está configurada. Tente novamente mais tarde." });
 
+    const allowed = await reserve(ip);
+    if (allowed === null) return send(res,503,{error:'Proteção da Luna indisponível. Tente novamente mais tarde.'});
+    if (!allowed) return send(res,429,{error:'Limite de consultas atingido. Tente novamente mais tarde.'});
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 25000);
     let upstream;
@@ -150,10 +149,10 @@ module.exports = async function handler(req, res) {
       upstream = await fetch(workerUrl, {
         method: "POST",
         signal: controller.signal,
+        redirect: 'error',
         headers: {
           "Content-Type": "application/json",
           "X-Luna-Proxy-Token": proxyToken,
-          "X-Luna-Client-IP": ip,
         },
         body: JSON.stringify({ message, context, history }),
       });
@@ -179,3 +178,23 @@ module.exports = async function handler(req, res) {
     return send(res, 500, { error: "Aconteceu um erro ao conversar com a Luna. Tente novamente." });
   }
 };
+
+// Uma reserva atômica entre instâncias. O Redis recebe apenas o identificador pseudonimizado.
+async function reserve(ip) {
+  const { LUNA_REDIS_URL:url, LUNA_REDIS_TOKEN:token, LUNA_RATE_SECRET:key } = process.env;
+  if (!url || !token || !key || !url.startsWith('https://')) return null;
+  const id = require('node:crypto').createHmac('sha256',key).update(ip).digest('hex');
+  const limit = Number(process.env.LUNA_DAILY_LIMIT || 300);
+  if (!Number.isSafeInteger(limit) || limit < 1) return null;
+  const script = "local n=redis.call('incr',KEYS[1]); if n==1 then redis.call('expire',KEYS[1],60) end; "+
+    "if n>12 then return 0 end; local d=redis.call('incr',KEYS[2]); if d==1 then redis.call('expire',KEYS[2],86400) end; "+
+    "if d>tonumber(ARGV[1]) then return 0 end; return 1";
+  try {
+    const response = await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(3000),
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify(['EVAL',script,2,'{luna}:ip:'+id,'{luna}:daily',limit])});
+    if (!response.ok) return null;
+    const {result} = await response.json();
+    return result===1 ? true : result===0 ? false : null;
+  } catch { return null; }
+}

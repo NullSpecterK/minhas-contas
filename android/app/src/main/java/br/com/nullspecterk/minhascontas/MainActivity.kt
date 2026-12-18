@@ -35,7 +35,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Build
-import android.webkit.JavascriptInterface
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -49,11 +50,9 @@ import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
-    private val allowedHosts = setOf(
-        "minhas-contas-zeta.vercel.app",
-        "minhas-contas-trilha-ciberseguranca.vercel.app",
-        "minhas-contas.vercel.app"
-    )
+    private val official = "https://minhas-contas-zeta.vercel.app"
+    private fun approved(uri: Uri) = uri.scheme == "https" &&
+        uri.host == "minhas-contas-zeta.vercel.app" && uri.port in setOf(-1, 443) && uri.userInfo == null
     private val startUrl = "https://minhas-contas-zeta.vercel.app/"
     private var pendingFileContent: String? = null
     private var pendingFileMime: String = "application/json"
@@ -62,15 +61,15 @@ class MainActivity : Activity() {
     private var safeBottomDp: Int = 0
     private var showingOfflinePage: Boolean = false
 
-    inner class NativeDownloads {
-        @JavascriptInterface
-        fun retrySite() {
-            runOnUiThread { showingOfflinePage = false; webView.loadUrl(startUrl) }
-        }
-
-        @JavascriptInterface
+    private inner class NativeDownloads {
         fun saveTextFile(filename: String, content: String, mimeType: String) {
             runOnUiThread {
+                if (pendingFileContent != null || mimeType != "application/json" ||
+                    !filename.matches(Regex("minhas-contas-([0-9]{4}-[0-9]{2}|anterior)[.]json")) ||
+                    content.toByteArray().size > 4 * 1024 * 1024) return@runOnUiThread
+                val doc = runCatching { JSONObject(content) }.getOrNull() ?: return@runOnUiThread
+                if (doc.optString("format") != "minhas-contas" || doc.optInt("version") != 1 ||
+                    doc.optJSONObject("data") == null || doc.optJSONObject("extras") == null) return@runOnUiThread
                 pendingFileContent = content
                 pendingFileMime = mimeType.ifBlank { "application/json" }
                 val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -89,8 +88,7 @@ class MainActivity : Activity() {
     }
 
 
-    inner class NativeWidgetBridge {
-        @JavascriptInterface
+    private inner class NativeWidgetBridge {
         fun updateWidgetData(payload: String) {
             if (payload.length > 8000) return
             try {
@@ -176,8 +174,23 @@ class MainActivity : Activity() {
         webView.settings.allowContentAccess = true
         webView.isHorizontalScrollBarEnabled = false
         webView.isVerticalScrollBarEnabled = false
-        webView.addJavascriptInterface(NativeDownloads(), "NativeDownloads")
-        webView.addJavascriptInterface(NativeWidgetBridge(), "NativeWidgetBridge")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(webView, "ContasChannel", setOf(official)) {
+                    view, message, origin, mainFrame, _ ->
+                if (!mainFrame || !approved(origin) || !approved(Uri.parse(view.url ?: "")) ||
+                    message.type != androidx.webkit.WebMessageCompat.TYPE_STRING) return@addWebMessageListener
+                val raw = message.data ?: return@addWebMessageListener
+                if (raw.length > 6 * 1024 * 1024) return@addWebMessageListener
+                val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+                when (data.optString("action")) {
+                    "backup" -> NativeDownloads().saveTextFile(data.optString("name"),
+                        data.optString("content"), data.optString("mime"))
+                    "widget" -> NativeWidgetBridge().updateWidgetData(data.optString("content"))
+                }
+            }
+        } else {
+            Toast.makeText(this, "Atualize o WebView para usar o widget e exportar cópias.", Toast.LENGTH_LONG).show()
+        }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 view: WebView?,
@@ -187,7 +200,7 @@ class MainActivity : Activity() {
                 filePathCallback?.onReceiveValue(null)
                 filePathCallback = callback
                 return try {
-                    val intent = params?.createIntent() ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "application/json"
                     }
@@ -204,7 +217,8 @@ class MainActivity : Activity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
-                if (uri.scheme == "https" && uri.host in allowedHosts) return false
+                if (!request.isForMainFrame) return true
+                if (approved(uri)) { showingOfflinePage = false; return false }
                 if (uri.scheme == "https" || uri.scheme == "http") {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                     return true
@@ -221,9 +235,9 @@ class MainActivity : Activity() {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (showingOfflinePage) return
-                val host = Uri.parse(url).host
-                if (host !in allowedHosts) return
+                if (showingOfflinePage && url.endsWith("#offline")) return
+                showingOfflinePage = false
+                if (!approved(Uri.parse(url))) return
                 val bridgeScript = """
                     (function() {
                       document.documentElement.style.setProperty('--mc-safe-top', '${safeTopDp}px');
@@ -587,6 +601,10 @@ class MainActivity : Activity() {
                           syncPrefs();
                         }
                       } catch (_) {}
+                      if (!window.ContasChannel) return;
+                      const send = data => window.ContasChannel.postMessage(JSON.stringify(data));
+                      window.NativeWidgetBridge = {updateWidgetData: content => send({action:'widget', content})};
+                      window.NativeDownloads = {saveTextFile: (name,content,mime) => send({action:'backup', name, content, mime})};
                       if (window.__nativeBackupHookInstalled) return;
                       window.__nativeBackupHookInstalled = true;
                       document.addEventListener('click', function(event) {
@@ -634,7 +652,7 @@ class MainActivity : Activity() {
             main{min-height:100vh;display:grid;place-items:center;padding:24px}.panel{width:min(100%,440px);background:#fff;border:1px solid #dce4e8;border-radius:16px;padding:28px}
             h1{font-size:24px;line-height:1.2;margin:0 0 12px;color:#17394f}p{line-height:1.55;color:#4c5c65;margin:0 0 20px}
             button{min-height:48px;width:100%;border:0;border-radius:8px;background:#17394f;color:#fff;font-size:16px;font-weight:700}small{display:block;margin-top:14px;color:#687780;line-height:1.5}
-            </style></head><body><main><section class="panel"><h1>Sem conexão no momento</h1><p>O Minha Contas precisa de internet para carregar o site e conversar com a Luna. Seus dados salvos neste aparelho continuam aqui.</p><button onclick="window.NativeDownloads.retrySite()">Tentar novamente</button><small>Seus registros financeiros ficam neste app. Quando a conexão voltar, tente de novo.</small></section></main></body></html>
+            </style></head><body><main><section class="panel"><h1>Sem conexão no momento</h1><p>O Minha Contas precisa de internet para carregar o site e conversar com a Luna. Seus dados salvos neste aparelho continuam aqui.</p><button onclick="location.replace('https://minhas-contas-zeta.vercel.app/')">Tentar novamente</button><small>Seus registros financeiros ficam neste app. Quando a conexão voltar, tente de novo.</small></section></main></body></html>
         """.trimIndent()
         webView.loadDataWithBaseURL("$startUrl#offline", html, "text/html", "UTF-8", null)
     }
@@ -643,7 +661,17 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PICK_FILE) {
-            filePathCallback?.onReceiveValue(if (resultCode == RESULT_OK && data?.data != null) arrayOf(data.data!!) else null)
+            val uri = data?.data
+            val approvedFile = resultCode == RESULT_OK && uri != null && uri.scheme == "content" &&
+                runCatching {
+                    contentResolver.getType(uri) == "application/json" &&
+                        contentResolver.openAssetFileDescriptor(uri, "r")?.use {
+                            it.length in 1L..4194304L
+                        } == true
+                }.getOrDefault(false)
+            filePathCallback?.onReceiveValue(if (approvedFile && uri != null) arrayOf(uri) else null)
+            if (resultCode == RESULT_OK && !approvedFile)
+                Toast.makeText(this, "Selecione um JSON local de até 4 MiB.", Toast.LENGTH_LONG).show()
             filePathCallback = null
             return
         }

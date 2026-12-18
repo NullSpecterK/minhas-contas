@@ -77,3 +77,9 @@ website/       frontend web atual
 ## Privacidade
 
 Os registros financeiros ficam no armazenamento local do navegador. Ao usar a Luna, a pergunta e um resumo do mês aberto são encaminhados ao serviço configurado. Não envie senhas, CPF, números completos de cartão ou conta. Os exemplos deste repositório não contêm contas financeiras reais.
+
+## Pré-requisitos de segurança
+
+O backend da Luna usa LUNA_WORKER_URL (HTTPS), LUNA_PROXY_TOKEN, LUNA_REDIS_URL (endpoint REST HTTPS com EVAL), LUNA_REDIS_TOKEN e LUNA_RATE_SECRET (aleatório, exclusivo, servidor). Sem o contador compartilhado, o envio fica desabilitado. O padrão é 12 pedidos por IP em 60 segundos e 300 no total por janela de 24 horas, ajustável por LUNA_DAILY_LIMIT. Configure o proxy para sobrescrever os cabeçalhos de IP. A API continua pública. Aplique também um teto de gastos no provedor. A autorização de envio de dados na interface não autentica a pessoa.
+
+O aplicativo exige WebView com WEB_MESSAGE_LISTENER, origem HTTPS oficial, arquivo JSON local com tamanho conhecido e no máximo 4 MiB. A CI de assinatura requer o ambiente release protegido, os quatro segredos de assinatura e uma aprovação. Não versione segredos.

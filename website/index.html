@@ -1338,7 +1338,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.45rem;min-width:0}
        <p class="note"><svg class="i"><use href="#i-lock"/></svg> O que você anotar é salvo automaticamente neste navegador. Os dados não passam para outro aparelho automaticamente.</p>
       </div>
       <div class="card" id="demo-card"></div>
-      <div class="card"><div class="card-h"><div><span class="kicker">Assistente</span><h2>Luna</h2></div></div><p class="small" style="color:var(--ink2)">A Luna envia sua pergunta e os totais do mês ao servidor, que os repassa ao serviço externo de IA configurado. A retenção depende do provedor. Não envie senhas, CPF nem números completos de cartão ou conta. Nada é registrado sem sua confirmação.</p></div>
+      <div class="card"><div class="card-h"><div><span class="kicker">Assistente</span><h2>Luna</h2></div></div><p class="small" style="color:var(--ink2)">A Luna envia sua pergunta e os totais do mês ao servidor, que os repassa ao serviço externo de IA configurado. O controle de uso envia ao Redis um identificador derivado do IP por até 60 segundos. A retenção das perguntas depende do provedor. Não envie senhas, CPF nem números completos de cartão ou conta. Nada é registrado sem sua confirmação.</p></div>
      </div>
     </div>
    </section>
@@ -1459,7 +1459,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.45rem;min-width:0}
    <div class="luna-brand"><span class="luna-avatar" aria-hidden="true"><svg class="i"><use href="#i-sparkle"/></svg></span><span><strong>Luna</strong><small>Assistente das suas contas</small></span></div>
    <button class="luna-close" id="luna-close" type="button" aria-label="Fechar conversa">×</button>
   </header>
-  <div class="luna-disclosure">A Luna envia sua pergunta e os totais do mês ao servidor, que os repassa ao serviço externo de IA configurado. A retenção depende do provedor. Não envie senhas, CPF nem números completos de cartão ou conta.</div>
+  <div class="luna-disclosure">A Luna envia sua pergunta e os totais do mês ao servidor, que os repassa ao serviço externo de IA configurado. O controle de uso envia ao Redis um identificador derivado do IP por até 60 segundos. A retenção das perguntas depende do provedor. Não envie senhas, CPF nem números completos de cartão ou conta.</div>
   <label class="luna-disclosure"><input id="luna-detail" type="checkbox"> Revisar e incluir lançamentos só nesta pergunta</label>
   <dialog id="luna-review" style="max-width:min(90vw,34rem);color:var(--ink);background:var(--surface)"><h3>Enviar estes dados à IA externa?</h3><pre style="max-height:45vh;overflow:auto;white-space:pre-wrap"></pre><form method="dialog"><button class="btn s" value="cancel">Cancelar</button> <button class="btn" value="send">Autorizar envio</button></form></dialog>
   <div class="luna-messages" id="luna-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
@@ -1725,6 +1725,7 @@ function previousBackup(){
 function bk(){const data=backup(D,E);if(DEMO){toast('Você está vendo dados de exemplo. Saia do modo de exemplo para baixar seus registros.');return}const b=new Blob([JSON.stringify(data)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='minhas-contas-'+key(now)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);toast('Download da cópia iniciado. Confira a pasta de downloads do aparelho.')}
 function rs(inp){
  const f=inp.files&&inp.files[0];if(!f)return;
+ if(f.size>4194304){inp.value='';toast('Arquivo inválido. O limite é 4 MiB.');return}
  const r=new FileReader();
  r.onload=async()=>{
   try{

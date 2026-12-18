@@ -35,7 +35,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Build
-import android.webkit.JavascriptInterface
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -44,53 +45,64 @@ import android.webkit.WebSettings
 import android.view.WindowInsets
 import android.webkit.ValueCallback
 import android.widget.Toast
-import java.io.OutputStream
 import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
-    private val allowedHosts = setOf(
-        "minhas-contas-zeta.vercel.app",
-        "minhas-contas-trilha-ciberseguranca.vercel.app",
-        "minhas-contas.vercel.app"
-    )
+    private val official = "https://minhas-contas-zeta.vercel.app"
+    private fun approved(uri: Uri) = uri.scheme == "https" &&
+        uri.host == "minhas-contas-zeta.vercel.app" && uri.port in setOf(-1, 443) && uri.userInfo == null
     private val startUrl = "https://minhas-contas-zeta.vercel.app/"
-    private var pendingFileContent: String? = null
-    private var pendingFileMime: String = "application/json"
+    private var pendingBackup: java.io.File? = null
+    private var preparingBackup = false
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private fun notice(message: String) {
+        runOnUiThread { Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show() }
+    }
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var safeTopDp: Int = 0
     private var safeBottomDp: Int = 0
     private var showingOfflinePage: Boolean = false
 
-    inner class NativeDownloads {
-        @JavascriptInterface
-        fun retrySite() {
-            runOnUiThread { showingOfflinePage = false; webView.loadUrl(startUrl) }
-        }
-
-        @JavascriptInterface
+    private inner class NativeDownloads {
         fun saveTextFile(filename: String, content: String, mimeType: String) {
-            runOnUiThread {
-                pendingFileContent = content
-                pendingFileMime = mimeType.ifBlank { "application/json" }
-                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = pendingFileMime
-                    putExtra(Intent.EXTRA_TITLE, filename.substringAfterLast('/').take(100))
-                }
-                try {
-                    startActivityForResult(intent, REQUEST_CREATE_FILE)
-                } catch (_: Exception) {
-                    pendingFileContent = null
-                    Toast.makeText(this@MainActivity, "Não consegui abrir o seletor de arquivos.", Toast.LENGTH_LONG).show()
+            if (pendingBackup != null || preparingBackup) return
+            if (mimeType != "application/json" ||
+                !filename.matches(Regex("minhas-contas-([0-9]{4}-[0-9]{2}|anterior)[.]json"))) return
+            preparingBackup = true
+            io.execute {
+                val staged = runCatching {
+                    val bytes = content.toByteArray()
+                    require(bytes.size in 1..4194304)
+                    val doc = JSONObject(content)
+                    require(doc.optString("format") == "minhas-contas" && doc.optInt("version") == 1 &&
+                        doc.optJSONObject("data") != null && doc.optJSONObject("extras") != null)
+                    val file = java.io.File.createTempFile("mc-export-", ".json", cacheDir)
+                    try { file.writeBytes(bytes) } catch (e: Exception) { file.delete(); throw e }
+                    file
+                }.getOrNull()
+                runOnUiThread {
+                    preparingBackup = false
+                    if (isDestroyed || isFinishing) { staged?.delete(); return@runOnUiThread }
+                    if (staged == null) { notice("Cópia inválida ou maior que 4 MiB."); return@runOnUiThread }
+                    pendingBackup = staged
+                    val picker = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, filename)
+                    }
+                    try { startActivityForResult(picker, REQUEST_CREATE_FILE) }
+                    catch (_: Exception) {
+                        staged.delete()
+                        pendingBackup = null
+                        notice("Não consegui abrir o seletor de arquivos.")
+                    }
                 }
             }
         }
     }
 
-
-    inner class NativeWidgetBridge {
-        @JavascriptInterface
+    private inner class NativeWidgetBridge {
         fun updateWidgetData(payload: String) {
             if (payload.length > 8000) return
             try {
@@ -133,7 +145,7 @@ class MainActivity : Activity() {
                 }
                 getSharedPreferences(DailyMotivationWidgetProvider.PREFS_NAME, MODE_PRIVATE)
                     .edit().putString(DailyMotivationWidgetProvider.PREFS_SUMMARY, safe.toString()).apply()
-                runOnUiThread { DailyMotivationWidgetProvider.updateAll(this@MainActivity) }
+                if (!io.isShutdown) io.execute { DailyMotivationWidgetProvider.updateAll(applicationContext) }
             } catch (_: Exception) {
                 // A integração do widget nunca altera o armazenamento financeiro do site.
             }
@@ -142,6 +154,15 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Só o nome fica no estado da Activity. Os dados ficam no cache privado.
+        pendingBackup = savedInstanceState?.getString("mc-export")
+            ?.takeIf { it.matches(Regex("mc-export-[0-9]+[.]json")) }
+            ?.let { java.io.File(cacheDir, it) }
+        val active = pendingBackup
+        io.execute {
+            cacheDir.listFiles()?.filter { it.name.startsWith("mc-export-") && it != active &&
+                System.currentTimeMillis() - it.lastModified() > 3600000L }?.forEach { it.delete() }
+        }
         webView = WebView(this)
         window.statusBarColor = Color.rgb(23, 57, 79)
         window.navigationBarColor = Color.rgb(244, 247, 249)
@@ -152,7 +173,7 @@ class MainActivity : Activity() {
                 safeTopDp = (safe.top / resources.displayMetrics.density).toInt()
                 safeBottomDp = (safe.bottom / resources.displayMetrics.density).toInt()
                 view.setPadding(safe.left, 0, safe.right, 0)
-                webView.evaluateJavascript("document.documentElement.style.setProperty('--mc-safe-top','${safeTopDp}px');document.documentElement.style.setProperty('--mc-safe-bottom','${safeBottomDp}px');", null)
+                webView.evaluateJavascript("if(document.documentElement)document.documentElement.style.setProperty('--mc-safe-top','${safeTopDp}px');if(document.documentElement)document.documentElement.style.setProperty('--mc-safe-bottom','${safeBottomDp}px');", null)
                 insets
             }
         } else {
@@ -161,7 +182,7 @@ class MainActivity : Activity() {
                 safeTopDp = (insets.systemWindowInsetTop / resources.displayMetrics.density).toInt()
                 safeBottomDp = (insets.systemWindowInsetBottom / resources.displayMetrics.density).toInt()
                 view.setPadding(insets.systemWindowInsetLeft, 0, insets.systemWindowInsetRight, 0)
-                webView.evaluateJavascript("document.documentElement.style.setProperty('--mc-safe-top','${safeTopDp}px');document.documentElement.style.setProperty('--mc-safe-bottom','${safeBottomDp}px');", null)
+                webView.evaluateJavascript("if(document.documentElement)document.documentElement.style.setProperty('--mc-safe-top','${safeTopDp}px');if(document.documentElement)document.documentElement.style.setProperty('--mc-safe-bottom','${safeBottomDp}px');", null)
                 insets
             }
         }
@@ -176,8 +197,23 @@ class MainActivity : Activity() {
         webView.settings.allowContentAccess = true
         webView.isHorizontalScrollBarEnabled = false
         webView.isVerticalScrollBarEnabled = false
-        webView.addJavascriptInterface(NativeDownloads(), "NativeDownloads")
-        webView.addJavascriptInterface(NativeWidgetBridge(), "NativeWidgetBridge")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(webView, "ContasChannel", setOf(official)) {
+                    view, message, origin, mainFrame, _ ->
+                if (!mainFrame || !approved(origin) || !approved(Uri.parse(view.url ?: "")) ||
+                    message.type != androidx.webkit.WebMessageCompat.TYPE_STRING) return@addWebMessageListener
+                val raw = message.data ?: return@addWebMessageListener
+                if (raw.length > 6 * 1024 * 1024) return@addWebMessageListener
+                val data = runCatching { JSONObject(raw) }.getOrNull() ?: return@addWebMessageListener
+                when (data.optString("action")) {
+                    "backup" -> NativeDownloads().saveTextFile(data.optString("name"),
+                        data.optString("content"), data.optString("mime"))
+                    "widget" -> NativeWidgetBridge().updateWidgetData(data.optString("content"))
+                }
+            }
+        } else {
+            Toast.makeText(this, "Atualize o WebView para usar o widget e exportar cópias.", Toast.LENGTH_LONG).show()
+        }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 view: WebView?,
@@ -187,7 +223,7 @@ class MainActivity : Activity() {
                 filePathCallback?.onReceiveValue(null)
                 filePathCallback = callback
                 return try {
-                    val intent = params?.createIntent() ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "application/json"
                     }
@@ -204,7 +240,8 @@ class MainActivity : Activity() {
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
-                if (uri.scheme == "https" && uri.host in allowedHosts) return false
+                if (!request.isForMainFrame) return true
+                if (approved(uri)) { showingOfflinePage = false; return false }
                 if (uri.scheme == "https" || uri.scheme == "http") {
                     startActivity(Intent(Intent.ACTION_VIEW, uri))
                     return true
@@ -221,9 +258,9 @@ class MainActivity : Activity() {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (showingOfflinePage) return
-                val host = Uri.parse(url).host
-                if (host !in allowedHosts) return
+                if (showingOfflinePage && url.endsWith("#offline")) return
+                showingOfflinePage = false
+                if (!approved(Uri.parse(url))) return
                 val bridgeScript = """
                     (function() {
                       document.documentElement.style.setProperty('--mc-safe-top', '${safeTopDp}px');
@@ -587,6 +624,10 @@ class MainActivity : Activity() {
                           syncPrefs();
                         }
                       } catch (_) {}
+                      if (!window.ContasChannel) return;
+                      const send = data => window.ContasChannel.postMessage(JSON.stringify(data));
+                      window.NativeWidgetBridge = {updateWidgetData: content => send({action:'widget', content})};
+                      window.NativeDownloads = {saveTextFile: (name,content,mime) => send({action:'backup', name, content, mime})};
                       if (window.__nativeBackupHookInstalled) return;
                       window.__nativeBackupHookInstalled = true;
                       document.addEventListener('click', function(event) {
@@ -614,7 +655,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        DailyMotivationWidgetProvider.updateAll(this)
+        io.execute { DailyMotivationWidgetProvider.updateAll(applicationContext) }
         if (::webView.isInitialized) {
             webView.post {
                 webView.evaluateJavascript(
@@ -634,7 +675,7 @@ class MainActivity : Activity() {
             main{min-height:100vh;display:grid;place-items:center;padding:24px}.panel{width:min(100%,440px);background:#fff;border:1px solid #dce4e8;border-radius:16px;padding:28px}
             h1{font-size:24px;line-height:1.2;margin:0 0 12px;color:#17394f}p{line-height:1.55;color:#4c5c65;margin:0 0 20px}
             button{min-height:48px;width:100%;border:0;border-radius:8px;background:#17394f;color:#fff;font-size:16px;font-weight:700}small{display:block;margin-top:14px;color:#687780;line-height:1.5}
-            </style></head><body><main><section class="panel"><h1>Sem conexão no momento</h1><p>O Minha Contas precisa de internet para carregar o site e conversar com a Luna. Seus dados salvos neste aparelho continuam aqui.</p><button onclick="window.NativeDownloads.retrySite()">Tentar novamente</button><small>Seus registros financeiros ficam neste app. Quando a conexão voltar, tente de novo.</small></section></main></body></html>
+            </style></head><body><main><section class="panel"><h1>Sem conexão no momento</h1><p>O Minha Contas precisa de internet para carregar o site e conversar com a Luna. Seus dados salvos neste aparelho continuam aqui.</p><button onclick="location.replace('https://minhas-contas-zeta.vercel.app/')">Tentar novamente</button><small>Seus registros financeiros ficam neste app. Quando a conexão voltar, tente de novo.</small></section></main></body></html>
         """.trimIndent()
         webView.loadDataWithBaseURL("$startUrl#offline", html, "text/html", "UTF-8", null)
     }
@@ -643,25 +684,45 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PICK_FILE) {
-            filePathCallback?.onReceiveValue(if (resultCode == RESULT_OK && data?.data != null) arrayOf(data.data!!) else null)
+            val uri = data?.data
+            val approvedFile = resultCode == RESULT_OK && uri != null && uri.scheme == "content" &&
+                runCatching {
+                    contentResolver.getType(uri) == "application/json" &&
+                        contentResolver.openAssetFileDescriptor(uri, "r")?.use {
+                            it.length in 1L..4194304L
+                        } == true
+                }.getOrDefault(false)
+            filePathCallback?.onReceiveValue(if (approvedFile && uri != null) arrayOf(uri) else null)
+            if (resultCode == RESULT_OK && !approvedFile)
+                Toast.makeText(this, "Selecione um JSON local de até 4 MiB.", Toast.LENGTH_LONG).show()
             filePathCallback = null
             return
         }
         if (requestCode != REQUEST_CREATE_FILE) return
-        val content = pendingFileContent
-        pendingFileContent = null
-        if (resultCode != RESULT_OK || data?.data == null || content == null) return
-        try {
-            contentResolver.openOutputStream(data.data!!)?.use { out: OutputStream ->
-                out.write(content.toByteArray(Charsets.UTF_8))
-            } ?: throw IllegalStateException("No output stream")
-            Toast.makeText(this, "Cópia salva com sucesso.", Toast.LENGTH_LONG).show()
-        } catch (_: Exception) {
-            Toast.makeText(this, "Não consegui salvar o arquivo. Tente outro local.", Toast.LENGTH_LONG).show()
+        val file = pendingBackup
+        pendingBackup = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) { file?.delete(); return }
+        if (file == null || !file.isFile || file.length() !in 1L..4194304L || uri.scheme != "content") {
+            file?.delete()
+            notice("Cópia interrompida. Descarte o arquivo vazio e exporte novamente.")
+            return
+        }
+        io.execute {
+            try {
+                val written = contentResolver.openOutputStream(uri, "wt")?.use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                }
+                check(written == file.length())
+                notice("Cópia salva com sucesso.")
+            } catch (_: Exception) {
+                notice("Falha na gravação. Descarte a cópia incompleta e tente novamente.")
+            } finally { file.delete() }
         }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        pendingBackup?.let { outState.putString("mc-export", it.name) }
         webView.saveState(outState)
         super.onSaveInstanceState(outState)
     }
@@ -673,6 +734,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (isFinishing) pendingBackup?.delete()
+        io.shutdown()
         if (::webView.isInitialized) webView.destroy()
         super.onDestroy()
     }

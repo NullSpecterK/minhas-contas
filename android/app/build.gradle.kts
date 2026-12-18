@@ -45,3 +45,5 @@ android {
         jvmTarget = "1.8"
     }
 }
+
+dependencies { implementation("androidx.webkit:webkit:1.12.1") }

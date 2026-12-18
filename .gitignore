@@ -25,3 +25,5 @@ local.properties
 **/*backup*.json
 *.bak
 *.tmp
+
+.kotlin/

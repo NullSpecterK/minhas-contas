@@ -1334,11 +1334,11 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.45rem;min-width:0}
      <div class="stack">
       <div class="card">
        <div class="card-h"><div><span class="kicker">Seus dados</span><h2>Cópia de segurança</h2><p>Baixe um arquivo com todos os registros e guarde-o em um lugar seguro. Para recuperar os dados, escolha esse arquivo aqui.</p></div></div>
-       <div class="chip-row"><button class="btn" type="button" onclick="bk()"><svg class="i"><use href="#i-download"/></svg>Baixar cópia</button><label class="btn ghost file-btn"><svg class="i"><use href="#i-upload"/></svg>Escolher uma cópia salva<input id="fl" type="file" accept=".json" onchange="rs(this)" aria-label="Escolher uma cópia salva"></label></div>
+       <div class="chip-row"><button class="btn" type="button" onclick="bk()"><svg class="i"><use href="#i-download"/></svg>Baixar cópia</button><button type="button" class="btn ghost" onclick="previousBackup()">Baixar cópia anterior</button><label class="btn ghost file-btn"><svg class="i"><use href="#i-upload"/></svg>Escolher uma cópia salva<input id="fl" type="file" accept=".json" onchange="rs(this)" aria-label="Escolher uma cópia salva"></label></div>
        <p class="note"><svg class="i"><use href="#i-lock"/></svg> O que você anotar é salvo automaticamente neste navegador. Os dados não passam para outro aparelho automaticamente.</p>
       </div>
       <div class="card" id="demo-card"></div>
-      <div class="card"><div class="card-h"><div><span class="kicker">Assistente</span><h2>Luna</h2></div></div><p class="small" style="color:var(--ink2)">Para responder, a Luna envia sua pergunta e um resumo financeiro do mês aberto ao Google Gemini pelo Vercel AI Gateway. O modelo informa que não usa os dados para treinamento. Não envie senhas, CPF nem números completos de cartão ou conta. Nada é registrado sem sua confirmação.</p></div>
+      <div class="card"><div class="card-h"><div><span class="kicker">Assistente</span><h2>Luna</h2></div></div><p class="small" style="color:var(--ink2)">A Luna envia sua pergunta e os totais do mês ao servidor, que os repassa ao serviço externo de IA configurado. O controle de uso envia ao Redis um identificador derivado do IP por até 60 segundos. A retenção das perguntas depende do provedor. Não envie senhas, CPF nem números completos de cartão ou conta. Nada é registrado sem sua confirmação.</p></div>
      </div>
     </div>
    </section>
@@ -1459,7 +1459,9 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:.45rem;min-width:0}
    <div class="luna-brand"><span class="luna-avatar" aria-hidden="true"><svg class="i"><use href="#i-sparkle"/></svg></span><span><strong>Luna</strong><small>Assistente das suas contas</small></span></div>
    <button class="luna-close" id="luna-close" type="button" aria-label="Fechar conversa">×</button>
   </header>
-  <div class="luna-disclosure">Para responder, a Luna envia sua pergunta e um resumo financeiro do mês aberto ao Google Gemini pelo Vercel AI Gateway. O modelo informa que não usa os dados para treinamento. Não envie senhas, CPF nem números completos de cartão ou conta.</div>
+  <div class="luna-disclosure">A Luna envia sua pergunta e os totais do mês ao servidor, que os repassa ao serviço externo de IA configurado. O controle de uso envia ao Redis um identificador derivado do IP por até 60 segundos. A retenção das perguntas depende do provedor. Não envie senhas, CPF nem números completos de cartão ou conta.</div>
+  <label class="luna-disclosure"><input id="luna-detail" type="checkbox"> Revisar e incluir lançamentos só nesta pergunta</label>
+  <dialog id="luna-review" style="max-width:min(90vw,34rem);color:var(--ink);background:var(--surface)"><h3>Enviar estes dados à IA externa?</h3><pre style="max-height:45vh;overflow:auto;white-space:pre-wrap"></pre><form method="dialog"><button class="btn s" value="cancel">Cancelar</button> <button class="btn" value="send">Autorizar envio</button></form></dialog>
   <div class="luna-messages" id="luna-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
   <div id="luna-status" class="luna-status" role="status"></div>
   <div class="luna-suggestions" id="luna-suggestions">
@@ -1493,18 +1495,36 @@ const THEMES={ameixa:{n:'Ameixa',c:['#FAF6F3','#5B2A4F','#9B3A53','#F3E8F0']},la
 const DARK_OLD=['night','plum','navy','graphite','midnight','forest','amethyst','espresso','azul-noite','verde-floresta'];
 const EXTRA_KEY='minhas-contas-extras';
 let E={perfil:{nome:''},orc:{},metas:[]};
-let DEMO=false;
+let DEMO=false, unsaved=false;
+function storageFailure(){
+ unsaved=true;
+ let warning=document.getElementById('storage-warning');
+ if(!warning){
+  warning=document.createElement('div');warning.id='storage-warning';
+  warning.setAttribute('role','alert');
+  warning.style.cssText='position:sticky;top:0;z-index:9999;background:#842638;color:white;padding:10px;text-align:center';
+  warning.textContent='Não salvo neste navegador. Exporte uma cópia antes de sair. ';
+  const button=document.createElement('button');button.textContent='Exportar';button.onclick=()=>bk();
+  warning.append(button);document.body.prepend(warning);
+ }
+}
+function readLocal(k){
+ try{return localStorage.getItem(k)}catch{storageFailure();return k==='minhas-contas-demo-off'?'1':null}
+}
+function writeLocal(k,v){
+ try{localStorage.setItem(k,v);return true}catch{storageFailure();return false}
+}
 try{
- D=JSON.parse(localStorage.getItem('contas')||'{}');if(!D||typeof D!=='object'||Array.isArray(D))D={};
- S=parseFloat(localStorage.getItem('fs'))||1;
- const t=localStorage.getItem('contas-theme')||'ameixa';
+ D=JSON.parse(readLocal('contas')||'{}');if(!D||typeof D!=='object'||Array.isArray(D))D={};
+ S=parseFloat(readLocal('fs'))||1;
+ const t=readLocal('contas-theme')||'ameixa';
  theme=THEMES[t]?t:(DARK_OLD.includes(t)?'noite':'ameixa');
- const saved=JSON.parse(localStorage.getItem('contas-personalizacao')||'null');
+ const saved=JSON.parse(readLocal('contas-personalizacao')||'null');
  if(saved&&typeof saved==='object'&&!Array.isArray(saved)){
   prefs={...DEFAULT_PREFS,...saved};
   if(!saved.v4)prefs.font='inter';
  }
- const ex=JSON.parse(localStorage.getItem(EXTRA_KEY)||'null');
+ const ex=JSON.parse(readLocal(EXTRA_KEY)||'null');
  if(ex&&typeof ex==='object')E=normExtras(ex);
 }catch(e){}
 function normExtras(x){
@@ -1544,10 +1564,10 @@ function calc(m){
  const saldoFim=saldoContaAtual!==null&&forecastComplete?saldoContaAtual+IA-Q-faturaRestante:null;
  return{I,IR,IA,B,P,Rg,Q,C,PC,PP,paidPicPayBills,paidCashBills,paidUnknownBills,billCashDue,fatura,faturaRestante,forecastComplete,bal,saldoContaAtual,saldoFim,saldoFimCompleto:saldoFim!==null};
 }
-function persist(){if(DEMO)return;try{localStorage.setItem('contas',JSON.stringify(D))}catch(e){}}
-function persistE(){if(DEMO)return;try{localStorage.setItem(EXTRA_KEY,JSON.stringify(E))}catch(e){}}
-const save=()=>{persist();render()};
-const saveE=()=>{persistE();render()};
+function persist(){return DEMO||writeLocal('contas',JSON.stringify(D))}
+function persistE(){return DEMO||writeLocal(EXTRA_KEY,JSON.stringify(E))}
+const save=()=>{const ok=persist();render();if(!ok)toast('Não salvo. Exporte uma cópia antes de sair.');return ok};
+const saveE=()=>{const ok=persistE();render();if(!ok)toast('Não salvo. Exporte uma cópia antes de sair.');return ok};
 const num=s=>{let v=String(s??'').trim().replace(/\s+/g,'').replace(/^R\$/i,'');if(!v)return 0;if(v.includes(',')){if(!/^-?(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/.test(v))return NaN;v=v.replace(/\./g,'').replace(',','.')}else if(/^-?\d{1,3}(?:\.\d{3})+$/.test(v))v=v.replace(/\./g,'');else if(!/^-?\d+(?:\.\d{1,2})?$/.test(v))return NaN;const n=Number(v);return Number.isFinite(n)?n:NaN};
 const esc=s=>String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\'':'&#39;','"':'&quot;'}[c]));
 const nrm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -1612,7 +1632,7 @@ const goM=k=>{cur=new Date(+k.slice(0,4),+k.slice(5)-1,1);if(location.hash==='#v
 function fs(d){S=Math.min(1.6,Math.max(.9,Math.round((S+d)*10)/10));document.documentElement.style.setProperty('--s',S);try{localStorage.setItem('fs',S)}catch(e){}prefs.textSize=S<.96?'small':S>1.05?'large':'medium';savePrefs();syncPrefs()}
 function toast(msg,undo){
  clearTimeout(tmr);$('tm').textContent=msg;
- const err=/(informe|digite|escreva|não pode|passa do limite|não foi possível|inválid|não parece|falhou|erro|primeiro|confira o dia|não consegui)/i.test(msg);
+ const err=/(não salvo|informe|digite|escreva|não pode|passa do limite|não foi possível|inválid|não parece|falhou|erro|primeiro|confira o dia|não consegui)/i.test(msg);
  $('toast').dataset.kind=err?'error':'success';$('toast').setAttribute('role',err?'alert':'status');
  $('toast').querySelector('.t-ico').innerHTML=icon(err?'alert':'check');
  const u=$('tu');u.style.display=undo?'':'none';u.onclick=()=>{undo();hide()};
@@ -1682,25 +1702,53 @@ function launchRecurring(){
  const m=M();items.forEach(({k,x})=>{m[k].push(clean({n:x.n,v:x.v,d:x.d||0,p:false,cat:x.cat,rec:true,obs:x.obs}))});
  toast(items.length+(items.length>1?' lançamentos mensais adicionados':' lançamento mensal adicionado')+'. Confira valores e datas.');save();
 }
-function bk(){const data=JSON.parse(JSON.stringify(D));if(DEMO){toast('Você está vendo dados de exemplo. Saia do modo de exemplo para baixar seus registros.');return}data.minhasContasExtras=E;const b=new Blob([JSON.stringify(data)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='minhas-contas-'+key(now)+'.json';a.click();toast('Download da cópia iniciado. Confira a pasta de downloads do aparelho.')}
+function backup(d,e){
+ const data={...d};
+ for(const k of Object.keys(data)){
+  if(/^\d{4}-\d{2}$/.test(k))data[k]={i:[],b:[],c:[],ppay:[],...data[k]};
+ }
+ return {format:'minhas-contas',version:1,data,extras:e};
+}
+function summary(d,e){
+ const months=Object.values(d).filter(x=>x&&Array.isArray(x.i));
+ const records=months.flatMap(m=>['i','b','c','ppay'].flatMap(k=>m[k]||[]));
+ return months.length+' meses, '+records.length+' registros (soma dos valores '+R(records.reduce((v,x)=>v+Number(x.v),0))+'), '+e.metas.length+' metas e '+Object.keys(e.orc).length+' orçamentos';
+}
+function previousBackup(){
+ const raw=readLocal('contas-anterior');
+ if(!raw)return toast('Não há cópia anterior disponível.');
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
+ link.download='minhas-contas-anterior.json';document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+function bk(){const data=backup(D,E);if(DEMO){toast('Você está vendo dados de exemplo. Saia do modo de exemplo para baixar seus registros.');return}const b=new Blob([JSON.stringify(data)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='minhas-contas-'+key(now)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);toast('Download da cópia iniciado. Confira a pasta de downloads do aparelho.')}
 function rs(inp){
  const f=inp.files&&inp.files[0];if(!f)return;
+ if(f.size>4194304){inp.value='';toast('Arquivo inválido. O limite é 4 MiB.');return}
  const r=new FileReader();
  r.onload=async()=>{
   try{
-   const x=JSON.parse(r.result);
-   if(!x||typeof x!=='object'||Array.isArray(x))throw 0;
-   let extras=null;if(x.minhasContasExtras!==undefined){extras=normExtras(x.minhasContasExtras);delete x.minhasContasExtras}
+   const doc=JSON.parse(r.result);
+   const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+   if(doc?.format!=='minhas-contas'||doc.version!==1||!obj(doc.data))throw 0;
+   const x=doc.data,t=doc.extras;
+   if(!obj(t)||!obj(t.perfil)||typeof t.perfil.nome!=='string'||!obj(t.orc)||!Array.isArray(t.metas))throw 0;
+   if(Object.values(t.orc).some(v=>!Number.isFinite(v)||v<=0)||t.metas.some(g=>!obj(g)||typeof g.n!=='string'||!g.n.trim()||![g.alvo,g.guardado].every(v=>Number.isFinite(v)&&v>=0)))throw 0;
+   const extras=normExtras(t);
+   if(!Object.keys(x).some(k=>/^\d{4}-\d{2}$/.test(k))&&!t.metas.length&&!Object.keys(t.orc).length&&!t.perfil.nome)throw 0;
    const meta=['picpayLimit','picpaySaldoAnterior','picpayDiaFatura','picpayGuardado','picpayLimiteConsumido'];
    for(const k of Object.keys(x)){
     if(/^\d{4}-(0[1-9]|1[0-2])$/.test(k)){
      const m=x[k];if(!m||typeof m!=='object'||Array.isArray(m))throw 0;
      for(const field of ['i','b','c','ppay']){
-      if(m[field]===undefined)continue;
+      if(m[field]===undefined)throw 0;
       if(!Array.isArray(m[field]))throw 0;
       m[field].forEach(item=>{
        if(!item||typeof item!=='object'||Array.isArray(item))throw 0;
-       const amount=num(item.v);if(!Number.isFinite(amount)||amount<=0)throw 0;
+       if(item.d!=null&&(!Number.isInteger(Number(item.d))||Number(item.d)<0||Number(item.d)>31))throw 0;
+       if(typeof item.n!=="string"||!Number.isFinite(item.v))throw 0;
+       const amount=item.v;if(!Number.isFinite(amount)||amount<=0)throw 0;
        item.v=amount;
        if(field==='i'&&!item.n)item.n='Entrada';
        if(field==='b'&&!item.n)item.n='Conta';
@@ -1708,7 +1756,8 @@ function rs(inp){
        if(field==='ppay'&&!item.n)item.n='Pagamento da fatura PicPay';
       });
      }
-     if(m.picpayFatura!==undefined){const v=num(m.picpayFatura);if(!Number.isFinite(v)||v<0)throw 0;m.picpayFatura=v}
+     if(m.saldoContaAtual!=null&&(!Number.isFinite(m.saldoContaAtual)||m.saldoContaAtual<0))throw 0;
+     if(m.picpayFatura!=null){const v=num(m.picpayFatura);if(!Number.isFinite(v)||v<0)throw 0;m.picpayFatura=v}
     }else if(k==='picpayLimitSnapshotTxIds'){
      if(!Array.isArray(x[k])||x[k].some(v=>typeof v!=='string'))throw 0;
     }else if(meta.includes(k)){
@@ -1717,8 +1766,21 @@ function rs(inp){
      x[k]=value;
     }else throw 0;
    }
-   const ok=await confirmar({titulo:'Substituir os registros?',texto:'Substituir os registros deste navegador pelo conteúdo do arquivo? Os dados atuais serão trocados.',ok:'Substituir',icone:'upload'});
-   if(ok){if(DEMO)exitDemo(true);D=x;if(extras){E=extras;persistE()}save();toast('Cópia carregada.')}
+   if(!hasRealData(x)&&!extras.metas.length&&!Object.keys(extras.orc).length&&!extras.perfil.nome&&!meta.some(k=>k in x))throw 0;
+   const old=DEMO?REAL:{D,E},snapshot=JSON.stringify(backup(old.D,old.E));
+   const ok=await confirmar({titulo:'Substituir registros e perfil?',texto:'Atuais — '+summary(old.D,old.E)+'. Arquivo — '+summary(x,extras)+'. A cópia anterior ficará salva neste navegador.',ok:'Substituir',icone:'upload'});
+   if(ok){
+    if(snapshot!==JSON.stringify(backup(DEMO?REAL.D:D,DEMO?REAL.E:E)))return toast('Os dados mudaram. Revise novamente.');
+    try{
+     const before=localStorage.getItem('contas');
+     localStorage.setItem('contas-anterior',snapshot);
+     localStorage.setItem('minhas-contas-demo-off','1');
+     localStorage.setItem('contas',JSON.stringify(x));
+     try{localStorage.setItem(EXTRA_KEY,JSON.stringify(extras))}
+     catch(e){if(before===null)localStorage.removeItem('contas');else localStorage.setItem('contas',before);throw e}
+    }catch{storageFailure();toast('Não foi possível gravar a cópia.');return}
+    DEMO=false;REAL=null;D=x;E=extras;unsaved=false;document.getElementById('storage-warning')?.remove();render();toast('Cópia carregada.');
+   }
   }catch(e){toast('Este arquivo não parece ser uma cópia válida do Minhas contas.')}
   inp.value='';
  };
@@ -1910,7 +1972,7 @@ function setTheme(id){
 }
 function applyPrefs(){
  const root=document.documentElement,sizes={small:.9,medium:1,large:1.1};
- if(!localStorage.getItem('fs'))S=sizes[prefs.textSize]||1;
+ if(!readLocal('fs'))S=sizes[prefs.textSize]||1;
  root.style.setProperty('--s',S);
  const fonts={inter:"'Inter',system-ui,-apple-system,'Segoe UI',sans-serif",atkinson:"'Atkinson Hyperlegible',Verdana,system-ui,sans-serif",system:"system-ui,-apple-system,'Segoe UI',Roboto,sans-serif",georgia:"Georgia,'Times New Roman',serif"};
  root.style.setProperty('--ff',fonts[prefs.font]||fonts.inter);
@@ -1963,8 +2025,7 @@ let REAL=null;
 function enterDemo(fromUser){REAL={D,E};D=makeDemo();E=makeDemoExtras();DEMO=true;if(fromUser){render();toast('Agora você está vendo dados de exemplo. Nada do que fizer aqui é salvo.')}}
 function exitDemo(silent){
  DEMO=false;try{localStorage.setItem('minhas-contas-demo-off','1')}catch(e){}
- try{D=JSON.parse(localStorage.getItem('contas')||'{}')||{};}catch(e){D={}}
- try{E=normExtras(JSON.parse(localStorage.getItem(EXTRA_KEY)||'null')||{})}catch(e){E=normExtras({})}
+ if(REAL){D=REAL.D;E=REAL.E}
  REAL=null;if(!silent){render();toast('Pronto! Agora o painel mostra só os seus dados.')}
 }
 
@@ -2127,7 +2188,7 @@ function syncNativeWidget(){
     nextMeta=next.day?(next.day<todayDay&&mk===key(now)?'Vencida · ':'')+'Vencimento: '+pad(next.day)+'/'+mk.slice(5):'Dia não informado';
    }else{nextTitle='Nenhuma conta pendente';nextMeta='';}
   }
-  const widgetTheme=String(localStorage.getItem('contas-theme')||theme||'ameixa').trim().toLowerCase();
+  const widgetTheme=String(readLocal('contas-theme')||theme||'ameixa').trim().toLowerCase();
   window.NativeWidgetBridge.updateWidgetData(JSON.stringify({monthKey:mk,deviceMonthKey:deviceMonthKey,theme:widgetTheme,monthLabel:label,balanceText:balance,nextBillText:nextTitle,nextBillMeta:nextMeta,pendingBills:pendingBills,syncDateKey:key(now)+'-'+pad(now.getDate()),dataAvailable:hasData}));
  }catch(_){/* O site continua funcionando normalmente fora do aplicativo Android. */}
 }
@@ -2634,7 +2695,7 @@ document.addEventListener('keydown',e=>{if((e.key==='n'||e.key==='N')&&!e.ctrlKe
 setInterval(()=>{const n=new Date();if(n.getDate()!==now.getDate()){const wasNow=key(cur)===key(now);now=n;if(wasNow)cur=new Date(now.getFullYear(),now.getMonth(),1);render()}},60000);
 
 (function init(){
- if(!hasRealData(D)&&localStorage.getItem('minhas-contas-demo-off')!=='1'){REAL={D,E};D=makeDemo();E=makeDemoExtras();DEMO=true}
+ if(!unsaved&&!hasRealData(D)&&readLocal('minhas-contas-demo-off')!=='1'){REAL={D,E};D=makeDemo();E=makeDemoExtras();DEMO=true}
  setTheme(theme);applyPrefs();syncPrefs();
  const h=(location.hash||'').slice(1);if(OLD_HASH[h])history.replaceState(null,'','#'+OLD_HASH[h]);
  setTimeout(()=>{render();$('loading-msg').textContent='';},motionOK()?320:0);
@@ -2643,7 +2704,7 @@ setInterval(()=>{const n=new Date();if(n.getDate()!==now.getDate()){const wasNow
 /* Luna: perguntas sobre o mês aberto e ações com confirmação */
 (function(){
  'use strict';
- const state={history:[],pending:null,busy:false,welcomed:false};
+ const state={pending:null,busy:false,welcomed:false};
  const byId=id=>document.getElementById(id);
  const money=v=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v)||0);
  function addMessage(role,content){
@@ -2693,7 +2754,7 @@ setInterval(()=>{const n=new Date();if(n.getDate()!==now.getDate()){const wasNow
   if(!action)return;
   const wrap=document.createElement('div');wrap.className='luna-proposal';
   const title=document.createElement('strong');title.textContent='A Luna quer registrar uma informação';
-  const detail=document.createElement('p');detail.textContent=describeAction(action);
+  const detail=document.createElement('p');detail.textContent=MN(action.month)+' · '+(action.demo?'Demonstração':'Normal')+' — '+describeAction(action);
   const actions=document.createElement('div');actions.className='luna-proposal-actions';
   const confirm=document.createElement('button');confirm.type='button';confirm.className='btn';confirm.textContent='Confirmar e salvar';
   confirm.addEventListener('click',confirmAction);
@@ -2720,10 +2781,13 @@ setInterval(()=>{const n=new Date();if(n.getDate()!==now.getDate()){const wasNow
  function normName(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();}
  function confirmAction(){
   const a=state.pending;if(!a||state.busy)return;
+  if(a.month!==key(cur)||a.demo!==DEMO||a.source!==D){
+   state.pending=null;showProposal(null);addMessage('assistant','O mês ou modo mudou. Faça um novo pedido.');return;
+  }
   try{
    const m=M(),name=String(a.name||'').trim().slice(0,80),amount=Number(a.amount),day=a.day===null||a.day===undefined||a.day===''?null:Number(a.day);
    if(a.day!==null&&a.day!==undefined&&a.day!==''&&(!Number.isInteger(day)||day<1||day>31))throw new Error('Confira o dia informado.');
-   if(['add_income','add_bill','add_purchase','register_picpay_payment'].includes(a.type)&&(!name||!Number.isFinite(amount)||amount<=0||amount>5000000))throw new Error('Confira o nome e o valor antes de salvar.');
+   if(['add_income','add_bill','add_purchase','register_picpay_payment'].includes(a.type)&&((a.type!=='register_picpay_payment'&&!name)||!Number.isFinite(amount)||amount<=0||amount>5000000))throw new Error('Confira o nome e o valor antes de salvar.');
    if(['set_picpay_invoice','set_current_balance'].includes(a.type)&&(!Number.isFinite(amount)||amount<0||amount>5000000))throw new Error('Confira o valor antes de salvar.');
    if(a.type==='add_income'){
     if(typeof a.received!=='boolean')throw new Error('Não consegui identificar se esse dinheiro já foi recebido. Pergunte novamente à Luna.');
@@ -2747,7 +2811,7 @@ setInterval(()=>{const n=new Date();if(n.getDate()!==now.getDate()){const wasNow
     const c=calc(m);
     if(c.fatura===null)throw new Error('Informe primeiro o valor total da fatura PicPay.');
     if(amount>c.faturaRestante+0.001)throw new Error('Esse valor é maior do que falta pagar da fatura ('+money(c.faturaRestante)+').');
-    m.ppay.push({n:'Pagamento da fatura PicPay',v:amount,d:cur.getDate()});
+    m.ppay.push({n:'Pagamento da fatura PicPay',v:amount,d:key(cur)===key(now)?now.getDate():0});
    }else if(a.type==='set_picpay_invoice'){
     m.picpayFatura=amount;
    }else if(a.type==='set_current_balance'){
@@ -2757,6 +2821,7 @@ setInterval(()=>{const n=new Date();if(n.getDate()!==now.getDate()){const wasNow
     throw new Error('Essa ação ainda não está disponível. Nada foi alterado.');
    }
    state.pending=null;showProposal(null);save();
+   if(DEMO||unsaved){addMessage('assistant',DEMO?'Simulação atualizada.':'Não salvo. Exporte uma cópia.');return}
    addMessage('assistant','Pronto! Registrei essa informação no mês aberto. Confira o resumo para ver os valores atualizados.');
    if(a.type==='mark_bill_paid'&&a.paymentMethod==='avista')addMessage('assistant','Como o pagamento saiu da conta, confira também o campo "Dinheiro disponível hoje" e atualize o saldo atual, caso ainda não tenha feito isso.');
    if(a.type==='mark_bill_paid'&&a.paymentMethod==='picpay')addMessage('assistant','O registro não altera automaticamente a fatura nem o limite do PicPay. Confira se a conta já aparece no total da fatura informado no aplicativo.');
@@ -2767,17 +2832,30 @@ setInterval(()=>{const n=new Date();if(n.getDate()!==now.getDate()){const wasNow
   const message=String(text||'').trim();
   if(!message||state.busy)return;
   if(message.length>800){addMessage('assistant','Escreva uma pergunta de até 800 caracteres.');return;}
+  const month=key(cur),demo=DEMO,source=D;
+  const {monthLabel,totals,...details}=buildContext();
+  const payload={message,context:{month,monthLabel,totals}};
+  state.pending=null;showProposal(null);
+  if(byId('luna-detail').checked){
+   byId('luna-detail').checked=false;
+   payload.includeDetails=true;Object.assign(payload.context,details);
+   const dlg=byId('luna-review');dlg.returnValue='cancel';
+   dlg.querySelector('pre').textContent=JSON.stringify(payload,null,2);
+   state.busy=true;
+   await new Promise(resolve=>{dlg.addEventListener('close',resolve,{once:true});dlg.showModal()});
+   state.busy=false;
+   if(dlg.returnValue!=='send'||month!==key(cur)||demo!==DEMO||source!==D)return;
+  }
   state.busy=true;byId('luna-send').disabled=true;setStatus('A Luna está conferindo o mês...');
   addMessage('user',message);
-  state.history.push({role:'user',content:message});
   byId('luna-input').value='';
   try{
-   const response=await fetch('/api/luna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:message,context:buildContext(),history:state.history.slice(-10)})});
+   const response=await fetch('/api/luna',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error(data.error||'Não consegui acessar a assistente agora.');
    const reply=String(data.reply||'Não consegui entender. Pode escrever de outro jeito?').slice(0,1800);
-   addMessage('assistant',reply);state.history.push({role:'assistant',content:reply});
-   if(data.action){showProposal(data.action);addMessage('assistant','Essa é apenas uma sugestão. Ela ainda não foi salva. Use "Confirmar e salvar" depois de conferir.');}
+   addMessage('assistant',reply);
+   if(data.action){showProposal({...data.action,month,demo,source});addMessage('assistant','Essa é apenas uma sugestão. Ela ainda não foi salva. Use "Confirmar e salvar" depois de conferir.');}
   }catch(e){addMessage('assistant',e.message||'Não consegui conectar à Luna. Tente novamente em alguns instantes.');}
   finally{state.busy=false;byId('luna-send').disabled=false;setStatus('');byId('luna-messages').scrollTop=byId('luna-messages').scrollHeight;}
  }
@@ -2799,6 +2877,5 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState!==
 scheduleWidgetDateRefresh();
 
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6605bc5491da826',t:'MTc5NjYxMzI0OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6605bc5491da826',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>

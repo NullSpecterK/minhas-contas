@@ -1,5 +1,9 @@
 name: Security checks
-on: [pull_request, workflow_dispatch]
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: ['fix/auditoria-dezembro']
 permissions:
   contents: read
 jobs:
